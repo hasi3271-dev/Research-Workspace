@@ -321,7 +321,7 @@ function Todos({ items, refs, state, openEditor, quickUpdate }) {
   });
   const byDate = groupTodosByDate(filtered, todoDate, todayIso());
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No todos found" emptyBody="Imported planner items and paper tasks will appear here.">
+  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No todos found" emptyBody="Imported planner items and paper tasks will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("todo", null, { due_on: monthDate(year, month, 1) })}>Add Todo</button>}>
     <section className="panel section plannerShell">
       <div className="workspaceToolbar">
         <SectionTitle title="Planner" sub="Year, month, day and todos"/>
@@ -362,7 +362,7 @@ function Projects({ data, refs, state, openEditor }) {
   const [area, setArea] = useState("All");
   const filtered = data.projects.filter(project => area === "All" || projectArea(project) === area);
 
-  return <DataViewState state={state} isEmpty={data.projects.length === 0} emptyTitle="No projects found" emptyBody="Imported projects will appear here.">
+  return <DataViewState state={state} isEmpty={data.projects.length === 0} emptyTitle="No projects found" emptyBody="Imported projects will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("project")}>Add Project</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Projects by Status" sub="Active work, held ideas and completed records"/>
@@ -388,7 +388,7 @@ function Projects({ data, refs, state, openEditor }) {
 function Papers({ data, refs, state, openEditor }) {
   const papersByStage = groupByStage(data.papers, paperStage, paperStages);
 
-  return <DataViewState state={state} isEmpty={data.papers.length === 0} emptyTitle="No papers found" emptyBody="Imported papers and their figures will appear here.">
+  return <DataViewState state={state} isEmpty={data.papers.length === 0} emptyTitle="No papers found" emptyBody="Imported papers and their figures will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("paper")}>Add Paper</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Paper Workflow" sub="Ideas, writing, submission and publication"/>
@@ -418,7 +418,7 @@ function Notes({ items, refs, state, openEditor }) {
   });
   const grouped = groupByValue(filtered, note => dateKey(note.updated_at || note.created_at));
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No research notes found" emptyBody="Imported research-note records will appear here.">
+  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No research notes found" emptyBody="Imported research-note records will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("note")}>Add Note</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Research Notes" sub="Search and classify notes by type and relationship"/>
@@ -463,7 +463,7 @@ function Experiences({ data, refs, state, openEditor }) {
   });
   const byYear = groupTimeline(filtered, experienceDate);
 
-  return <DataViewState state={state} isEmpty={data.experiences.length === 0} emptyTitle="No STAR experiences found" emptyBody="Imported experiences will appear here.">
+  return <DataViewState state={state} isEmpty={data.experiences.length === 0} emptyTitle="No STAR experiences found" emptyBody="Imported experiences will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("experience", null, { occurred_on: todayIso() })}>Add Experience</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Experience Timeline" sub="Chronological STAR archive for interviews and applications"/>
@@ -493,7 +493,7 @@ function Portfolio({ items, refs, state, openEditor }) {
   });
   const byYear = groupByValue(filtered, item => portfolioYear(item), "desc");
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No portfolio items found" emptyBody="Imported portfolio items will appear here.">
+  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No portfolio items found" emptyBody="Imported portfolio items will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("portfolio", null, { year: new Date().getFullYear() })}>Add Portfolio Item</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Portfolio Archive" sub="Achievements, outputs and evidence by year"/>
@@ -529,7 +529,7 @@ function Calendar({ tasks, state, openEditor }) {
   const [visibleDate, setVisibleDate] = useState(new Date());
   const month = useMemo(() => buildCalendarMonth(visibleDate), [visibleDate]);
 
-  return <DataViewState state={state} isEmpty={tasks.length === 0} emptyTitle="No todos for the calendar" emptyBody="Todos with due dates will appear on the calendar.">
+  return <DataViewState state={state} isEmpty={tasks.length === 0} emptyTitle="No todos for the calendar" emptyBody="Todos with due dates will appear on the calendar." emptyAction={<button className="secondary" onClick={() => openEditor("todo", null, { due_on: todayIso() })}>Add Todo</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title={`${monthNames[visibleDate.getMonth()]} ${visibleDate.getFullYear()}`} sub="Same Supabase todos as the Planner"/>
@@ -825,12 +825,12 @@ function DataBanner({ state, counts, saveState }) {
   return <div className="demoBanner">Loaded {counts.total} Supabase rows for the authenticated user.</div>;
 }
 
-function DataViewState({ state, isEmpty, emptyTitle, emptyBody, children }) {
+function DataViewState({ state, isEmpty, emptyTitle, emptyBody, emptyAction = null, children }) {
   if (state.loading) return <StatePanel title="Loading Supabase data" body="Fetching rows for the authenticated user."/>;
   if (!state.configured) return <StatePanel title="Supabase is not configured" body="Set the public Supabase URL and anon key to load workspace data."/>;
   if (!state.signedIn) return <StatePanel title="Sign in required" body="Open Settings and sign in before viewing imported private data."/>;
   if (state.error) return <StatePanel title="Could not load Supabase data" body={state.error} tone="error"/>;
-  if (isEmpty) return <StatePanel title={emptyTitle} body={emptyBody}/>;
+  if (isEmpty) return <StatePanel title={emptyTitle} body={emptyBody} action={emptyAction}/>;
   return children;
 }
 
@@ -851,8 +851,8 @@ function GlobalSearch({ query, setQuery, results, setTab, openEditor }) {
   </section>;
 }
 
-function StatePanel({ title, body, tone = "neutral" }) {
-  return <section className={`panel statePanel ${tone}`}><h3>{title}</h3><p>{body}</p></section>;
+function StatePanel({ title, body, tone = "neutral", action = null }) {
+  return <section className={`panel statePanel ${tone}`}><h3>{title}</h3><p>{body}</p>{action}</section>;
 }
 
 function ActionPanel({ title, items, empty, render }) {
