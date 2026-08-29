@@ -5,6 +5,7 @@ import ImportExistingData from "./import-existing-data";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
 import { groupTodosByDate } from "../lib/todo-order";
+import { createYearlyPlanItem, dateToMonth, monthToEndDate, monthToStartDate, normalizeYearlyPlan } from "../lib/project-plan";
 
 const tabs = [
   ["dashboard", "Dashboard"],
@@ -611,11 +612,21 @@ function ProjectCard({ project, data, refs, openEditor }) {
   const relatedPapers = data.papers.filter(item => item.project_id === project.id);
   const relatedNotes = data.notes.filter(item => item.project_id === project.id);
   const relatedExperiences = data.experiences.filter(item => item.project_id === project.id);
+  const yearlyPlan = projectYearlyPlan(project);
 
   return <article className="card clickable" onClick={() => openEditor("project", project)}>
     <div className="cardTop"><div><span className="eyebrow">{projectArea(project)}</span><h3>{displayTitle(project, "Untitled project")}</h3></div><strong>{progressValue(project.progress)}%</strong></div>
     <div className="progress"><i style={{ width: `${progressValue(project.progress)}%` }}/></div>
+    <div className="projectPeriod"><span>{formatProjectPeriod(project)}</span>{project.metadata?.organization && <span>{project.metadata.organization}</span>}</div>
+    <p>{project.summary || project.metadata?.project_content || "No project overview recorded."}</p>
     <p><b>Next:</b> {project.next_action || project.summary || "No next action recorded"}</p>
+    {yearlyPlan.length > 0 && <div className="yearPlanPreview">
+      {yearlyPlan.map(year => <div key={year.id}>
+        <span><b>{year.label}</b><small>{formatMonthRange(year.start_month, year.end_month)}</small></span>
+        <span>{year.objective || year.activities || "Plan details not recorded"}</span>
+        <strong>{year.progress}%</strong>
+      </div>)}
+    </div>}
     <div className="metaLine"><span>{relatedTodos.length} todos</span><span>{relatedPapers.length} papers</span><span>{relatedNotes.length} notes</span><span>{relatedExperiences.length} experiences</span></div>
     <div className="activityList">
       {recentActivity([project, ...relatedTodos, ...relatedPapers, ...relatedNotes, ...relatedExperiences]).slice(0, 3).map(item => <span key={`${item.id}-${item.updated_at}`}>{displayTitle(item, "Activity")} updated {dateKey(item.updated_at || item.created_at)}</span>)}
@@ -737,8 +748,17 @@ function EditorFields({ type, values, setValues, refs }) {
     <SelectField label="Status" value={values.status} onChange={value => set("status", value)} options={[["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"], ["archived", "Archived"], ["planning", "Planning"]]}/>
     <SelectField label="Area" value={values.area} onChange={value => set("area", value)} options={projectAreas.filter(item => item !== "All").map(item => [item, item])}/>
     <TextField label="Progress" type="number" value={values.progress} onChange={value => set("progress", value)}/>
+    <TextField label="Start Month" type="month" value={values.start_month} onChange={value => set("start_month", value)}/>
+    <TextField label="End Month" type="month" value={values.end_month} onChange={value => set("end_month", value)}/>
+    <TextField label="Lead Organization" value={values.organization} onChange={value => set("organization", value)}/>
+    <TextField label="Principal Investigator" value={values.principal_investigator} onChange={value => set("principal_investigator", value)}/>
+    <TextField label="My Role" value={values.role} onChange={value => set("role", value)}/>
+    <TextField label="Program / Funding" value={values.program} onChange={value => set("program", value)}/>
     <TextField label="Next Action" value={values.next_action} onChange={value => set("next_action", value)}/>
-    <TextArea label="Summary" value={values.summary} onChange={value => set("summary", value)}/>
+    <TextArea label="Project Overview" value={values.summary} onChange={value => set("summary", value)}/>
+    <TextArea label="Final Objectives" value={values.objectives} onChange={value => set("objectives", value)}/>
+    <TextArea label="Research Content" value={values.project_content} onChange={value => set("project_content", value)}/>
+    <ProjectPlanEditor items={values.yearly_plan} onChange={value => set("yearly_plan", value)}/>
   </div>;
 
   if (type === "paper") return <div className="editorGrid">
@@ -802,6 +822,35 @@ function EditorFields({ type, values, setValues, refs }) {
     <TextArea label="Summary" value={values.summary} onChange={value => set("summary", value)}/>
     <TextArea label="Evidence" value={values.evidence} onChange={value => set("evidence", value)}/>
   </div>;
+}
+
+function ProjectPlanEditor({ items = [], onChange }) {
+  const update = (index, key, value) => onChange(items.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
+  const remove = index => onChange(items.filter((_, itemIndex) => itemIndex !== index).map((item, itemIndex) => ({ ...item, year_number: itemIndex + 1, label: `${itemIndex + 1}차년도` })));
+  const add = () => onChange([...items, createYearlyPlanItem(items.length + 1, crypto.randomUUID())]);
+
+  return <section className="projectPlanEditor wide">
+    <div className="projectPlanHead">
+      <div><h4>Yearly Plan</h4><p>연차별 목표, 수행 내용과 산출물을 기록합니다.</p></div>
+      <button type="button" className="secondary" onClick={add}>Add Year</button>
+    </div>
+    {items.length === 0 && <p className="mutedText">연차 계획이 없습니다. Add Year를 눌러 1차년도부터 추가하세요.</p>}
+    {items.map((item, index) => <section className="yearPlanEditor" key={item.id || index}>
+      <div className="yearPlanTitle">
+        <TextField label="Year Label" value={item.label} onChange={value => update(index, "label", value)}/>
+        <button type="button" className="danger" onClick={() => remove(index)}>Remove</button>
+      </div>
+      <div className="yearPlanFields">
+        <TextField label="Start Month" type="month" value={item.start_month} onChange={value => update(index, "start_month", value)}/>
+        <TextField label="End Month" type="month" value={item.end_month} onChange={value => update(index, "end_month", value)}/>
+        <SelectField label="Status" value={item.status} onChange={value => update(index, "status", value)} options={[["planning", "Planning"], ["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"]]}/>
+        <TextField label="Progress" type="number" value={item.progress} onChange={value => update(index, "progress", value)}/>
+        <TextArea label="Annual Objective" value={item.objective} onChange={value => update(index, "objective", value)}/>
+        <TextArea label="Work Items" value={item.activities} onChange={value => update(index, "activities", value)}/>
+        <TextArea label="Expected Deliverables" value={item.deliverables} onChange={value => update(index, "deliverables", value)}/>
+      </div>
+    </section>)}
+  </section>;
 }
 
 function TextField({ label, value, onChange, type = "text", required = false }) {
@@ -992,9 +1041,21 @@ function buildSavePayload(type, record, values, userId) {
       title: values.title || "Untitled project",
       status: values.status || "planning",
       progress: progressValue(values.progress),
+      started_on: monthToStartDate(values.start_month),
+      target_on: monthToEndDate(values.end_month),
       next_action: emptyToNull(values.next_action),
       summary: emptyToNull(values.summary),
-      metadata: mergeMetadata(baseMetadata, { workspace_active: true, area: values.area })
+      metadata: mergeMetadata(baseMetadata, {
+        workspace_active: true,
+        area: values.area,
+        organization: values.organization,
+        principal_investigator: values.principal_investigator,
+        role: values.role,
+        program: values.program,
+        objectives: values.objectives,
+        project_content: values.project_content,
+        yearly_plan: normalizeYearlyPlan(values.yearly_plan)
+      })
     });
   }
 
@@ -1107,7 +1168,23 @@ function formInitialValues(type, record, defaults = {}) {
     paper_id: record?.paper_id || defaults.paper_id || "",
     description: record?.description || ""
   };
-  if (type === "project") return { title: record?.title || "", status: record?.status || "planning", area: meta.area || "Research", progress: record?.progress || 0, next_action: record?.next_action || "", summary: record?.summary || "" };
+  if (type === "project") return {
+    title: record?.title || "",
+    status: record?.status || "planning",
+    area: meta.area || "Research",
+    progress: record?.progress || 0,
+    start_month: dateToMonth(record?.started_on),
+    end_month: dateToMonth(record?.target_on),
+    organization: meta.organization || "",
+    principal_investigator: meta.principal_investigator || "",
+    role: meta.role || "",
+    program: meta.program || "",
+    next_action: record?.next_action || "",
+    summary: record?.summary || "",
+    objectives: meta.objectives || "",
+    project_content: meta.project_content || "",
+    yearly_plan: normalizeYearlyPlan(meta.yearly_plan)
+  };
   if (type === "paper") return { title: record?.title || "", stage: paperStage(record || {}), deadline_on: record?.deadline_on || "", journal: record?.journal || "", role: meta.role || "", skills: listText(meta.skills), project_id: record?.project_id || "", paper_id: record?.id || "", summary: record?.abstract || meta.summary || "" };
   if (type === "figure") return { paper_id: record?.paper_id || defaults.paper_id || "", figure_label: record?.figure_label || "", title: record?.title || "", status: record?.status || "draft", claim: meta.claim || "", data: stringifyMeta(meta.data), next: meta.next || "", reference: meta.reference || "", caption: record?.caption || "" };
   if (type === "note") return { title: record?.title || "", note_type: normalizedNoteType(record || {}), tags: listText(record?.tags), project_id: record?.project_id || "", paper_id: record?.paper_id || "", body: record?.body || "" };
@@ -1299,6 +1376,21 @@ function todoPriorityLabel(item) {
 
 function projectArea(project) {
   return project?.metadata?.area || project?.raw_data?.area || "Research";
+}
+
+function projectYearlyPlan(project) {
+  return normalizeYearlyPlan(project?.metadata?.yearly_plan);
+}
+
+function formatProjectPeriod(project) {
+  return formatMonthRange(dateToMonth(project?.started_on), dateToMonth(project?.target_on));
+}
+
+function formatMonthRange(startMonth, endMonth) {
+  if (startMonth && endMonth) return `${startMonth} - ${endMonth}`;
+  if (startMonth) return `${startMonth} - ongoing`;
+  if (endMonth) return `Until ${endMonth}`;
+  return "Period not set";
 }
 
 function paperStage(paper) {
