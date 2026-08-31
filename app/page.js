@@ -10,6 +10,7 @@ import { createYearlyPlanItem, dateToMonth, monthToEndDate, monthToStartDate, no
 const tabs = [
   ["dashboard", "Dashboard"],
   ["todos", "Todos"],
+  ["memos", "Quick Memos"],
   ["projects", "Projects"],
   ["papers", "Papers"],
   ["notes", "Research Notes"],
@@ -221,6 +222,7 @@ export default function Page() {
 
       {tab === "dashboard" && <Dashboard data={activeWorkspace} allCounts={buildCounts(workspace)} counts={counts} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} openEditor={openEditor} quickUpdate={quickUpdate}/>}
+      {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} openEditor={openEditor}/>}
       {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "notes" && <Notes items={activeWorkspace.notes} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
@@ -239,6 +241,7 @@ export default function Page() {
 function Dashboard({ data, allCounts, counts, refs, state, openEditor }) {
   const today = todayIso();
   const weekEnd = addDays(today, 7);
+  const researchNotes = data.notes.filter(note => !isQuickMemo(note));
   const openTodos = data.todos.filter(item => !isDone(item));
   const todayTodos = openTodos.filter(item => todoDate(item) === today);
   const overdueTodos = openTodos.filter(item => todoDate(item) && todoDate(item) < today);
@@ -286,8 +289,8 @@ function Dashboard({ data, allCounts, counts, refs, state, openEditor }) {
     <div className="two">
       <section className="panel section">
         <SectionTitle title="최근 Research Notes" sub="새 기록 기준"/>
-        <InlineEmpty items={data.notes} message="아직 작성한 노트가 없습니다."/>
-        {data.notes.slice(0, 4).map(note => <CompactRecord key={note.id} title={displayTitle(note, "Untitled note")} meta={note.note_type || "research"} onClick={() => openEditor("note", note)}/>)}
+        <InlineEmpty items={researchNotes} message="아직 작성한 노트가 없습니다."/>
+        {researchNotes.slice(0, 4).map(note => <CompactRecord key={note.id} title={displayTitle(note, "Untitled note")} meta={note.note_type || "research"} onClick={() => openEditor("note", note)}/>)}
       </section>
       <section className="panel section">
         <SectionTitle title="최근 STAR Experiences" sub="자기소개서와 면접 소재"/>
@@ -411,7 +414,8 @@ function Notes({ items, refs, state, openEditor }) {
   const [type, setType] = useState("All");
   const [project, setProject] = useState("All");
   const [paper, setPaper] = useState("All");
-  const filtered = items.filter(note => {
+  const researchItems = items.filter(note => !isQuickMemo(note));
+  const filtered = researchItems.filter(note => {
     if (type !== "All" && normalizedNoteType(note) !== type) return false;
     if (project !== "All" && note.project_id !== project) return false;
     if (paper !== "All" && note.paper_id !== paper) return false;
@@ -419,7 +423,7 @@ function Notes({ items, refs, state, openEditor }) {
   });
   const grouped = groupByValue(filtered, note => dateKey(note.updated_at || note.created_at));
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No research notes found" emptyBody="Imported research-note records will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("note")}>Add Note</button>}>
+  return <DataViewState state={state} isEmpty={researchItems.length === 0} emptyTitle="No research notes found" emptyBody="Imported research-note records will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("note")}>Add Note</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Research Notes" sub="Search and classify notes by type and relationship"/>
@@ -441,6 +445,31 @@ function Notes({ items, refs, state, openEditor }) {
         </article>)}
       </div>
     </section>)}
+  </DataViewState>;
+}
+
+function Memos({ items, state, openEditor }) {
+  const [search, setSearch] = useState("");
+  const memos = items.filter(isQuickMemo);
+  const filtered = memos.filter(memo => textMatches(memo, search, ["title", "body"]));
+
+  return <DataViewState state={state} isEmpty={memos.length === 0} emptyTitle="No quick memos yet" emptyBody="Capture reminders and thoughts without linking them to a project." emptyAction={<button className="secondary" onClick={() => openEditor("memo")}>Add Memo</button>}>
+    <section className="panel section">
+      <div className="workspaceToolbar">
+        <SectionTitle title="Quick Memos" sub="잊기 전에 바로 적어두는 독립 메모"/>
+        <button className="secondary" onClick={() => openEditor("memo")}>Add Memo</button>
+      </div>
+      <div className="filterBar">
+        <label><span>Search</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search memos"/></label>
+      </div>
+    </section>
+    {filtered.length === 0 && <StatePanel title="No matching memos" body="Change the search term or add a new memo."/>}
+    <div className="memoGrid">
+      {filtered.map(memo => <article className="card memoCard clickable" key={memo.id} onClick={() => openEditor("memo", memo)}>
+        <div className="cardTop"><div><span className="eyebrow">QUICK MEMO</span><h3>{displayTitle(memo, "Untitled memo")}</h3></div><small>{dateKey(memo.updated_at || memo.created_at)}</small></div>
+        <p>{memo.body}</p>
+      </article>)}
+    </div>
   </DataViewState>;
 }
 
@@ -620,7 +649,6 @@ function ProjectCard({ project, data, refs, openEditor }) {
     <div className="projectPeriod"><span>{formatProjectPeriod(project)}</span>{project.metadata?.organization && <span>{project.metadata.organization}</span>}</div>
     <p>{project.summary || project.metadata?.project_content || "No project overview recorded."}</p>
     <p><b>Next:</b> {project.next_action || project.summary || "No next action recorded"}</p>
-    {project.metadata?.memo && <div className="projectMemo"><b>MEMO</b><p>{project.metadata.memo}</p></div>}
     {yearlyPlan.length > 0 && <div className="yearPlanPreview">
       {yearlyPlan.map(year => <div key={year.id}>
         <span><b>{year.label}</b><small>{formatMonthRange(year.start_month, year.end_month)}</small></span>
@@ -756,7 +784,6 @@ function EditorFields({ type, values, setValues, refs }) {
     <TextField label="My Role" value={values.role} onChange={value => set("role", value)}/>
     <TextField label="Program / Funding" value={values.program} onChange={value => set("program", value)}/>
     <TextField label="Next Action" value={values.next_action} onChange={value => set("next_action", value)}/>
-    <TextArea label="Quick Memo / 잊지 말아야 할 것" value={values.memo} onChange={value => set("memo", value)}/>
     <TextArea label="Project Overview" value={values.summary} onChange={value => set("summary", value)}/>
     <TextArea label="Final Objectives" value={values.objectives} onChange={value => set("objectives", value)}/>
     <TextArea label="Research Content" value={values.project_content} onChange={value => set("project_content", value)}/>
@@ -784,6 +811,11 @@ function EditorFields({ type, values, setValues, refs }) {
     <TextField label="Next Action" value={values.next} onChange={value => set("next", value)}/>
     <TextField label="Reference" value={values.reference} onChange={value => set("reference", value)}/>
     <TextArea label="Caption" value={values.caption} onChange={value => set("caption", value)}/>
+  </div>;
+
+  if (type === "memo") return <div className="editorGrid">
+    <TextField label="Title" value={values.title} onChange={value => set("title", value)}/>
+    <TextArea label="Memo" value={values.body} onChange={value => set("body", value)} required/>
   </div>;
 
   if (type === "note") return <div className="editorGrid">
@@ -1054,7 +1086,6 @@ function buildSavePayload(type, record, values, userId) {
         principal_investigator: values.principal_investigator,
         role: values.role,
         program: values.program,
-        memo: values.memo,
         objectives: values.objectives,
         project_content: values.project_content,
         yearly_plan: normalizeYearlyPlan(values.yearly_plan)
@@ -1087,6 +1118,20 @@ function buildSavePayload(type, record, values, userId) {
       caption: emptyToNull(values.caption),
       status: values.status || "draft",
       metadata: mergeMetadata(baseMetadata, { workspace_active: true, claim: values.claim, data: values.data, next: values.next, reference: values.reference })
+    });
+  }
+
+  if (type === "memo") {
+    return payload(TABLES.notes, {
+      ...source,
+      user_id: userId,
+      title: emptyToNull(values.title),
+      body: values.body || "",
+      note_type: "idea",
+      tags: [],
+      is_pinned: false,
+      visibility: "private",
+      metadata: mergeMetadata(baseMetadata, { workspace_active: true, quick_memo: true })
     });
   }
 
@@ -1183,7 +1228,6 @@ function formInitialValues(type, record, defaults = {}) {
     role: meta.role || "",
     program: meta.program || "",
     next_action: record?.next_action || "",
-    memo: meta.memo || "",
     summary: record?.summary || "",
     objectives: meta.objectives || "",
     project_content: meta.project_content || "",
@@ -1191,6 +1235,7 @@ function formInitialValues(type, record, defaults = {}) {
   };
   if (type === "paper") return { title: record?.title || "", stage: paperStage(record || {}), deadline_on: record?.deadline_on || "", journal: record?.journal || "", role: meta.role || "", skills: listText(meta.skills), project_id: record?.project_id || "", paper_id: record?.id || "", summary: record?.abstract || meta.summary || "" };
   if (type === "figure") return { paper_id: record?.paper_id || defaults.paper_id || "", figure_label: record?.figure_label || "", title: record?.title || "", status: record?.status || "draft", claim: meta.claim || "", data: stringifyMeta(meta.data), next: meta.next || "", reference: meta.reference || "", caption: record?.caption || "" };
+  if (type === "memo") return { title: record?.title || "", body: record?.body || "" };
   if (type === "note") return { title: record?.title || "", note_type: normalizedNoteType(record || {}), tags: listText(record?.tags), project_id: record?.project_id || "", paper_id: record?.paper_id || "", body: record?.body || "" };
   if (type === "experience") return {
     title: record?.title || "",
@@ -1231,6 +1276,7 @@ function tableForEditorType(type) {
     project: { table: TABLES.projects },
     paper: { table: TABLES.papers },
     figure: { table: TABLES.paperFigures },
+    memo: { table: TABLES.notes },
     note: { table: TABLES.notes },
     experience: { table: TABLES.experiences },
     portfolio: { table: TABLES.portfolioItems }
@@ -1300,7 +1346,9 @@ function searchWorkspace(data, query) {
     ...data.todos.map(record => searchResult("todo", "Todos", "todos", record, [record.title, record.description, todoCategory(record)])),
     ...data.projects.map(record => searchResult("project", "Projects", "projects", record, [record.title, record.summary, record.next_action, projectArea(record)])),
     ...data.papers.map(record => searchResult("paper", "Papers", "papers", record, [record.title, record.abstract, record.journal, paperStage(record)])),
-    ...data.notes.map(record => searchResult("note", "Notes", "notes", record, [record.title, record.body, record.note_type])),
+    ...data.notes.map(record => isQuickMemo(record)
+      ? searchResult("memo", "Quick Memos", "memos", record, [record.title, record.body])
+      : searchResult("note", "Research Notes", "notes", record, [record.title, record.body, record.note_type])),
     ...data.experiences.map(record => searchResult("experience", "Experiences", "star", record, [record.title, record.category, record.situation, record.action, record.result])),
     ...data.portfolioItems.map(record => searchResult("portfolio", "Portfolio", "portfolio", record, [record.title, record.summary, portfolioCategory(record)]))
   ].filter(result => result.haystack.includes(q));
@@ -1425,6 +1473,10 @@ function normalizedNoteType(note) {
     idea: "idea",
     portfolio: "miscellaneous"
   }[note?.note_type] || "research";
+}
+
+function isQuickMemo(note) {
+  return note?.metadata?.quick_memo === true;
 }
 
 function experienceDate(item) {
