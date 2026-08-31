@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImportExistingData from "./import-existing-data";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
@@ -156,21 +156,42 @@ export default function Page() {
     await loadWorkspace(user.id);
   }, [loadWorkspace, user?.id]);
 
+  const autosaveMemo = useCallback(async (record, values) => {
+    if (!supabase || !user?.id) throw new Error("You must be signed in before saving.");
+
+    const { table, row } = buildSavePayload("memo", record, values, user.id);
+    const query = record?.id
+      ? supabase.from(table).update(row).eq("id", record.id).eq("user_id", user.id).select().single()
+      : supabase.from(table).insert(row).select().single();
+    const { data, error } = await query;
+    if (error) throw error;
+
+    setWorkspace(current => ({
+      ...current,
+      notes: record?.id
+        ? current.notes.map(note => note.id === data.id ? data : note)
+        : [data, ...current.notes]
+    }));
+    setDataState(current => ({ ...current, loadedAt: new Date() }));
+    return data;
+  }, [user?.id]);
+
   const deleteRecord = useCallback(async (type, record) => {
-    if (!supabase || !user?.id || !record?.id) return;
-    if (!window.confirm(`Delete "${displayTitle(record, "this record")}"? This cannot be undone.`)) return;
+    if (!supabase || !user?.id || !record?.id) return false;
+    if (!window.confirm(`Delete "${displayTitle(record, "this record")}"? This cannot be undone.`)) return false;
 
     setSaveState({ ok: true, message: "Deleting..." });
     const { table } = tableForEditorType(type);
     const { error } = await supabase.from(table).delete().eq("id", record.id).eq("user_id", user.id);
     if (error) {
       setSaveState({ ok: false, message: error.message });
-      return;
+      return false;
     }
 
     setEditor(null);
     await loadWorkspace(user.id);
     setSaveState({ ok: true, message: "Deleted." });
+    return true;
   }, [loadWorkspace, user?.id]);
 
   const quickUpdate = useCallback(async (type, record, values) => {
@@ -222,7 +243,7 @@ export default function Page() {
 
       {tab === "dashboard" && <Dashboard data={activeWorkspace} allCounts={buildCounts(workspace)} counts={counts} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} openEditor={openEditor} quickUpdate={quickUpdate}/>}
-      {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} openEditor={openEditor}/>}
+      {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} onAutosave={autosaveMemo} onDelete={deleteRecord}/>}
       {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "notes" && <Notes items={activeWorkspace.notes} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
@@ -448,28 +469,143 @@ function Notes({ items, refs, state, openEditor }) {
   </DataViewState>;
 }
 
-function Memos({ items, state, openEditor }) {
-  const [search, setSearch] = useState("");
+function Memos({ items, state, onAutosave, onDelete }) {
   const memos = items.filter(isQuickMemo);
-  const filtered = memos.filter(memo => textMatches(memo, search, ["title", "body"]));
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
+  const [draft, setDraft] = useState({ title: "", body: "" });
+  const [saveStatus, setSaveStatus] = useState("Start typing");
+  const initializedRef = useRef(false);
+  const recordRef = useRef(null);
+  const draftRef = useRef(draft);
+  const lastSavedRef = useRef("");
+  const savingRef = useRef(false);
+  const pendingRef = useRef(false);
+  const selectionTokenRef = useRef(0);
 
-  return <DataViewState state={state} isEmpty={memos.length === 0} emptyTitle="No quick memos yet" emptyBody="Capture reminders and thoughts without linking them to a project." emptyAction={<button className="secondary" onClick={() => openEditor("memo")}>Add Memo</button>}>
-    <section className="panel section">
-      <div className="workspaceToolbar">
-        <SectionTitle title="Quick Memos" sub="잊기 전에 바로 적어두는 독립 메모"/>
-        <button className="secondary" onClick={() => openEditor("memo")}>Add Memo</button>
-      </div>
-      <div className="filterBar">
-        <label><span>Search</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search memos"/></label>
-      </div>
+  const selectMemo = useCallback(memo => {
+    selectionTokenRef.current += 1;
+    recordRef.current = memo;
+    const nextDraft = { title: memo?.title || "", body: memo?.body || "" };
+    draftRef.current = nextDraft;
+    lastSavedRef.current = memoSignature(nextDraft);
+    setSelectedId(memo.id);
+    setDraft(nextDraft);
+    setSaveStatus("Saved");
+  }, []);
+
+  const startNewMemo = useCallback(() => {
+    selectionTokenRef.current += 1;
+    recordRef.current = null;
+    const nextDraft = { title: "", body: "" };
+    draftRef.current = nextDraft;
+    lastSavedRef.current = "";
+    setSelectedId(`new-${selectionTokenRef.current}`);
+    setDraft(nextDraft);
+    setSaveStatus("Start typing");
+  }, []);
+
+  const persistMemo = useCallback(async function persistCurrentMemo() {
+    const values = draftRef.current;
+    const signature = memoSignature(values);
+    if (!values.title.trim() && !values.body.trim()) {
+      setSaveStatus(recordRef.current ? "Memo cannot be empty" : "Start typing");
+      return !recordRef.current;
+    }
+    if (signature === lastSavedRef.current) return true;
+    if (savingRef.current) {
+      pendingRef.current = true;
+      return false;
+    }
+
+    savingRef.current = true;
+    pendingRef.current = false;
+    const token = selectionTokenRef.current;
+    const record = recordRef.current;
+    let saveSucceeded = false;
+    setSaveStatus("Saving...");
+    try {
+      const saved = await onAutosave(record, values);
+      saveSucceeded = true;
+      if (token === selectionTokenRef.current) {
+        recordRef.current = saved;
+        lastSavedRef.current = signature;
+        setSelectedId(saved.id);
+        setSaveStatus("Saved");
+      }
+      return true;
+    } catch (error) {
+      if (token === selectionTokenRef.current) setSaveStatus(`Save failed: ${error.message}`);
+      return false;
+    } finally {
+      savingRef.current = false;
+      if (saveSucceeded && (pendingRef.current || memoSignature(draftRef.current) !== lastSavedRef.current)) {
+        pendingRef.current = false;
+        setTimeout(persistCurrentMemo, 0);
+      }
+    }
+  }, [onAutosave]);
+
+  useEffect(() => {
+    if (initializedRef.current || state.loading || !state.signedIn) return;
+    initializedRef.current = true;
+    if (memos.length > 0) selectMemo(memos[0]);
+    else startNewMemo();
+  }, [memos, selectMemo, startNewMemo, state.loading, state.signedIn]);
+
+  useEffect(() => {
+    draftRef.current = draft;
+    const signature = memoSignature(draft);
+    if (signature === lastSavedRef.current) return;
+    if (!draft.title.trim() && !draft.body.trim()) {
+      setSaveStatus(recordRef.current ? "Memo cannot be empty" : "Start typing");
+      return;
+    }
+    setSaveStatus("Unsaved changes");
+    const timer = setTimeout(persistMemo, 700);
+    return () => clearTimeout(timer);
+  }, [draft, persistMemo]);
+
+  const filtered = memos.filter(memo => textMatches(memo, search, ["title", "body"]));
+  const updateDraft = (key, value) => setDraft(current => ({ ...current, [key]: value }));
+  const createNewMemo = async () => {
+    if (await persistMemo()) startNewMemo();
+  };
+  const openMemo = async memo => {
+    if (await persistMemo()) selectMemo(memo);
+  };
+  const removeCurrentMemo = async () => {
+    const record = recordRef.current;
+    if (!record?.id) {
+      startNewMemo();
+      return;
+    }
+    const deleted = await onDelete("memo", record);
+    if (deleted) startNewMemo();
+  };
+
+  return <DataViewState state={state} isEmpty={false}>
+    <section className="memoWorkspace">
+      <aside className="panel memoList">
+        <div className="memoListHead"><b>Quick Memos</b><button className="primary" onClick={createNewMemo}>+ New</button></div>
+        <input className="memoSearch" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search memos"/>
+        <div className="memoListItems">
+          {filtered.map(memo => <button key={memo.id} className={selectedId === memo.id ? "active" : ""} onClick={() => openMemo(memo)}>
+            <b>{displayTitle(memo, "Untitled memo")}</b>
+            <span>{memo.body || "Empty memo"}</span>
+          </button>)}
+          {filtered.length === 0 && <p>{search ? "No matching memos." : "No saved memos yet."}</p>}
+        </div>
+      </aside>
+      <article className="panel memoDocument">
+        <div className="memoDocumentBar">
+          <span className={saveStatus.startsWith("Save failed") ? "error" : ""}>{saveStatus}</span>
+          <button className="danger" onClick={removeCurrentMemo}>Delete</button>
+        </div>
+        <input className="memoTitle" value={draft.title} onChange={event => updateDraft("title", event.target.value)} placeholder="Untitled" aria-label="Memo title"/>
+        <textarea className="memoBody" value={draft.body} onChange={event => updateDraft("body", event.target.value)} placeholder="Type anything..." aria-label="Memo body"/>
+      </article>
     </section>
-    {filtered.length === 0 && <StatePanel title="No matching memos" body="Change the search term or add a new memo."/>}
-    <div className="memoGrid">
-      {filtered.map(memo => <article className="card memoCard clickable" key={memo.id} onClick={() => openEditor("memo", memo)}>
-        <div className="cardTop"><div><span className="eyebrow">QUICK MEMO</span><h3>{displayTitle(memo, "Untitled memo")}</h3></div><small>{dateKey(memo.updated_at || memo.created_at)}</small></div>
-        <p>{memo.body}</p>
-      </article>)}
-    </div>
   </DataViewState>;
 }
 
@@ -924,7 +1060,7 @@ function GlobalSearch({ query, setQuery, results, setTab, openEditor }) {
       {results.length === 0 && <p className="mutedText">No matching records.</p>}
       {results.slice(0, 12).map(result => <button key={`${result.type}-${result.record.id}`} onClick={() => {
         setTab(result.tab);
-        openEditor(result.type, result.record);
+        if (result.type !== "memo") openEditor(result.type, result.record);
       }}>
         <span>{result.label}</span>
         <b>{result.title}</b>
@@ -1477,6 +1613,10 @@ function normalizedNoteType(note) {
 
 function isQuickMemo(note) {
   return note?.metadata?.quick_memo === true;
+}
+
+function memoSignature(memo) {
+  return JSON.stringify([memo?.title || "", memo?.body || ""]);
 }
 
 function experienceDate(item) {
