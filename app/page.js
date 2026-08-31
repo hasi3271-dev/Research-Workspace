@@ -620,6 +620,7 @@ function ProjectCard({ project, data, refs, openEditor }) {
     <div className="projectPeriod"><span>{formatProjectPeriod(project)}</span>{project.metadata?.organization && <span>{project.metadata.organization}</span>}</div>
     <p>{project.summary || project.metadata?.project_content || "No project overview recorded."}</p>
     <p><b>Next:</b> {project.next_action || project.summary || "No next action recorded"}</p>
+    {project.metadata?.memo && <div className="projectMemo"><b>MEMO</b><p>{project.metadata.memo}</p></div>}
     {yearlyPlan.length > 0 && <div className="yearPlanPreview">
       {yearlyPlan.map(year => <div key={year.id}>
         <span><b>{year.label}</b><small>{formatMonthRange(year.start_month, year.end_month)}</small></span>
@@ -755,6 +756,7 @@ function EditorFields({ type, values, setValues, refs }) {
     <TextField label="My Role" value={values.role} onChange={value => set("role", value)}/>
     <TextField label="Program / Funding" value={values.program} onChange={value => set("program", value)}/>
     <TextField label="Next Action" value={values.next_action} onChange={value => set("next_action", value)}/>
+    <TextArea label="Quick Memo / 잊지 말아야 할 것" value={values.memo} onChange={value => set("memo", value)}/>
     <TextArea label="Project Overview" value={values.summary} onChange={value => set("summary", value)}/>
     <TextArea label="Final Objectives" value={values.objectives} onChange={value => set("objectives", value)}/>
     <TextArea label="Research Content" value={values.project_content} onChange={value => set("project_content", value)}/>
@@ -1052,6 +1054,7 @@ function buildSavePayload(type, record, values, userId) {
         principal_investigator: values.principal_investigator,
         role: values.role,
         program: values.program,
+        memo: values.memo,
         objectives: values.objectives,
         project_content: values.project_content,
         yearly_plan: normalizeYearlyPlan(values.yearly_plan)
@@ -1180,6 +1183,7 @@ function formInitialValues(type, record, defaults = {}) {
     role: meta.role || "",
     program: meta.program || "",
     next_action: record?.next_action || "",
+    memo: meta.memo || "",
     summary: record?.summary || "",
     objectives: meta.objectives || "",
     project_content: meta.project_content || "",
