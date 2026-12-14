@@ -1,102 +1,98 @@
 # Research Workspace
 
-AI-assisted productivity workspace for researchers.
+연구하면서 생기는 **할 일, 논문, 메모, 공부할 개념**을 한곳에 정리하는 개인 작업 공간입니다.
 
-## Problem
-Research tasks, paper progress, notes, career experiences and job-search materials are often fragmented across multiple tools.
+**[사이트 열기](https://research-workspace-five.vercel.app/)** · **[로그인 없이 학습 지도 체험하기](https://research-workspace-five.vercel.app/learning-map-demo)** · **[학습 지도 자세한 사용법](docs/learning-map.md)**
 
-## Solution
-Research Workspace connects these workflows in one place:
+> 처음이라면 **학습 지도 체험하기**부터 열어 보세요. 설치나 LLM API 키 없이 카드를 연결하고 메모를 써볼 수 있습니다.
 
-- Dashboard
-- Planner-style Todos
-- Projects
-- Papers
-- Research Notes
-- STAR Experiences
-- Portfolio Archive
-- Job Tracker
-- Calendar
-- Global Search
-- AI Assistant
-- Public/Private data separation
+![예시 데이터로 구성한 학습 지도: 왼쪽 지도 목록, 가운데 개념 카드, 오른쪽 노트](docs/images/learning-map-demo.jpg)
 
-## Tech Stack
-- Next.js
-- React
-- Supabase
-- PostgreSQL
-- Row Level Security
-- Vercel
+## 3분 만에 학습 지도 써보기
 
-## Privacy Architecture
-This public repository contains only source code and demo data.
+1. **[체험 화면](https://research-workspace-five.vercel.app/learning-map-demo)**에서 `복합양극` 카드를 누릅니다.
+2. 오른쪽 **내 말로 설명**에 이해한 내용을 적고, **아직 모르는 것**에 질문을 남깁니다. 작은 화면에서는 **노트 열기** 또는 **노트** 탭을 누르세요.
+3. 카드의 **+**를 눌러 연결된 개념을 만듭니다. 이름을 `계면저항`처럼 공부할 주제로 바꿔 보세요.
+4. 연결선을 누르고 **관계 이름**을 `먼저 이해할 개념`처럼 바꿉니다.
+5. **학습 상태**를 선택합니다. 예: 미학습 → 공부 중 → 설명 가능. 다시 볼 내용은 복습 필요로 표시합니다.
+6. 화면 위의 저장 상태를 확인하고, 왼쪽 **JSON 백업**으로 현재 지도를 파일로 내려받습니다.
 
-Real personal schedules, research details and career documents are stored separately in a private authenticated application and Supabase database.
+예시의 논문 카드는 실제 논문을 연결하기 위한 빈 카드입니다. 논문 요약이나 과학적 결론이 자동으로 생성되지는 않습니다.
 
-## Portfolio Value
-This project demonstrates:
-- problem definition from a real research workflow
-- UI/UX design
-- frontend implementation
-- database architecture
-- authentication and data isolation
-- deployment strategy
-- AI workflow planning
+## 내 계정으로 사용하기
 
-## Development Journey
+1. [사이트](https://research-workspace-five.vercel.app/)의 왼쪽 메뉴에서 **Settings**를 엽니다. 메뉴가 접혀 있다면 왼쪽 위 **메뉴 펼치기**를 누르세요.
+2. Settings 아래쪽 로그인 영역에서 등록된 이메일과 비밀번호를 입력하고 **Sign In**을 누릅니다. 현재 화면에는 회원가입 기능이 없으므로 처음 사용하는 사람은 사이트 운영자에게 계정 사용 가능 여부를 확인해야 합니다.
+3. 왼쪽 **학습 지도**로 이동합니다. 상단에 **내 계정 · 비공개 지도**가 표시되는지 확인하세요.
+4. 내용을 수정한 뒤 **계정에 저장됨** 표시를 확인합니다.
 
-### Legacy LocalStorage to Supabase Migration
-Earlier versions of the planner, portfolio dashboard and research-note workspace stored data in browser `localStorage`. Copying long JSON values directly from DevTools was unreliable because strings could be truncated at around 4096 characters. The migration workflow was changed to export the actual `localStorage` values with JavaScript, validate them with `JSON.parse` and download complete JSON files before import.
+| 사용 방식 | 저장되는 곳 | 알아둘 점 |
+| --- | --- | --- |
+| 체험 모드 | 현재 사이트를 연 브라우저 | 다른 기기와 자동 동기화되지 않습니다. 브라우저 데이터를 지우기 전에 백업하세요. |
+| 로그인한 계정의 학습 지도 | 계정에 연결된 Supabase 데이터베이스 | 저장 완료 후 다른 기기에서 같은 계정으로 로그인해 사용할 수 있습니다. |
 
-### JSON Validation
-The importer validates every selected JSON file with `JSON.parse` before mapping. This prevents corrupted or truncated files from reaching the database.
+**체험한 내용은 로그인해도 자동으로 옮겨지지 않습니다.** 체험 화면에서 **JSON 백업** → 로그인한 학습 지도에서 **백업 가져오기** 순서로 옮기세요. 체험 전용 주소는 로그인 여부와 관계없이 브라우저 저장 모드입니다.
 
-### Import Preview System
-An import preview runs before any commit to Supabase. It displays counts for Todos, Portfolio Items, Papers, Figures, Tasks, Notes, Projects and Experiences so the user can review the mapped data before importing.
+## 화면을 넓게 쓰기
 
-### Supabase Authentication
-The Supabase client configuration was corrected to use `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Imports now run through an authenticated flow instead of anonymous database writes, and Row Level Security keeps imported records scoped to the current user.
+- 왼쪽 위 **메뉴 접기**를 누르면 Dashboard부터 Settings까지의 이동 메뉴가 접힙니다. 같은 위치의 버튼으로 다시 펼칠 수 있습니다.
+- 접힘 상태는 같은 브라우저에서 새로고침해도 유지됩니다.
+- 학습 지도의 **전체 보기**는 카드가 화면에 들어오도록 맞춥니다. 오른쪽 **넓게 보기**는 노트 작성 공간을 넓힙니다.
+- 작은 화면에서는 **지도 / 노트** 탭으로 전환합니다. 도구 모음의 뒷부분은 가로로 스크롤해서 볼 수 있습니다.
 
-### Legacy Data Mapping
-The legacy apps used different JSON structures for planner, portfolio and research-note data. The importer was expanded to support those formats, preserve Korean priority labels while mapping numeric priority values and keep `source_file`, `source_key` and `raw_data` for auditing or later deduplication.
+## 어떤 메뉴를 쓰면 되나요?
 
-### Relationship Mapping
-The migration preserves relationships between papers, paper figures and paper tasks. Figure labels and source metadata are used to keep related records connected during import.
+| 하고 싶은 일 | 메뉴 |
+| --- | --- |
+| 오늘 할 일과 연구 현황 확인 | Dashboard |
+| 일정과 할 일 정리 | Todos / Calendar |
+| 떠오른 생각을 빠르게 기록 | Quick Memos |
+| 연구 과제와 진행 상태 관리 | Projects |
+| 논문과 관련 자료 정리 | Papers |
+| 연구 기록을 분류해서 보관 | Research Notes |
+| 개념·질문·논문을 연결하며 공부 | 학습 지도 |
+| 경험과 성과 정리 | STAR Experiences / Portfolio |
+| 로그인과 기존 자료 가져오기 | Settings |
 
-### Import Validation
-Schema issues are handled in the mapping layer when possible. For example, an existing `todos.todo_date` `NOT NULL` constraint was satisfied by mapping planner `due` values into `todo_date` and using a safe default date for missing values instead of weakening the database constraint.
+**AI Assistant와 Job Tracker는 향후 기능을 안내하는 화면입니다.** 현재 AI Assistant는 LLM을 호출하지 않으며, 학습 지도에도 AI 자동 생성 기능이 연결돼 있지 않습니다.
 
-### Migration Strategy
-Compatibility migrations are written to be idempotent and non-destructive. They use patterns such as `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, conditional policy and trigger creation and non-validating foreign keys where appropriate, preserving existing rows while upgrading older Supabase projects.
+## 막히면 먼저 확인하세요
 
-### Workspace Information Architecture
-After the Supabase import was complete, the UI was reorganized around user workflows instead of flat database tables. Todos use a planner-style Year / Month / Day hierarchy, experiences use a chronological STAR timeline, projects are grouped by status and area, papers are grouped by workflow stage with nested figures, notes support search and classification, and portfolio items preserve the legacy year/category archive.
+- **메뉴가 안 보여요:** 왼쪽 위 **메뉴 펼치기**를 누르세요.
+- **카드가 화면 밖으로 나갔어요:** **전체 보기**를 누르세요. **질문 있는 개념만** 필터가 켜져 있는지도 확인하세요.
+- **잘못 수정하거나 카드를 삭제했어요:** 새로고침하기 전에 **실행 취소**를 누르세요. 실행 취소 기록은 현재 화면을 사용하는 동안만 유지됩니다.
+- **저장이 안 돼요:** 로그인·네트워크를 확인하고 **다시 저장**을 누르세요. 중요한 내용은 우선 **JSON 백업**으로 보관하세요.
+- **다른 기기에 내용이 없어요:** 체험 모드인지 확인하세요. 계정 저장은 **계정에 저장됨** 표시가 나온 뒤 확인하세요.
 
-### Non-Todo Reset
-The Todo system remains fully active and connected to existing Supabase data. Non-Todo legacy/imported records are preserved in Supabase but hidden from the primary workspace unless they are UI-created or marked with `metadata.workspace_active = true`. The reset and restore strategy is documented in [docs/non-todo-reset-plan.md](docs/non-todo-reset-plan.md).
+## 내 컴퓨터에서 실행하기 — 개발자용
 
-### Production Deployment Workflow
-GitHub is the canonical source for deployment. Code changes are tested locally, committed to `main`, pushed to GitHub and deployed automatically by Vercel. Production uses Supabase environment variables configured in Vercel, while `.env.local`, private imports and secrets remain outside Git.
+사이트 사용만 하려면 이 과정은 필요 없습니다. Node.js와 npm이 설치된 환경에서 실행합니다.
 
-### Lessons Learned
-- Browser storage exports should be automated and validated, not copied by hand.
-- Raw legacy records should be preserved alongside normalized database fields.
-- Preview counts make imports safer and easier to review.
-- Authentication and RLS should be part of the import path.
-- Reproducible migrations are safer than one-off manual database fixes.
-- Workspace screens should reflect how the data is used, not just how tables are stored.
-- Production deploys should be reproducible from GitHub without touching Supabase data.
-
-## Run
 ```bash
-npm install
+git clone https://github.com/hasi3271-dev/Research-Workspace.git
+cd Research-Workspace
+npm ci
 npm run dev
 ```
 
-## Roadmap
-- v1.0 Core workspace structure
-- v1.1 Supabase-backed private app
-- v1.2 AI paper summarization
-- v1.3 STAR-to-cover-letter workflow
-- v1.4 research writing assistant
+터미널에 표시되는 로컬 주소의 `/learning-map-demo`를 열면 Supabase 설정 없이 학습 지도를 체험할 수 있습니다. 기본 주소는 `http://localhost:3000/learning-map-demo`입니다.
+
+계정 저장까지 운영하려면 별도의 Supabase 프로젝트·인증 계정·테이블·사용자별 접근 정책(RLS)이 필요합니다. 관련 SQL은 [supabase/migrations](supabase/migrations)에 있습니다. DB 변경 내용을 검토한 뒤 자신의 환경에 적용하세요.
+
+로컬 설정 파일 `.env.local`에는 자신의 `NEXT_PUBLIC_SUPABASE_URL`과 **공개 클라이언트용** `NEXT_PUBLIC_SUPABASE_ANON_KEY`를 설정합니다. `NEXT_PUBLIC_` 값은 브라우저에 노출되므로 서비스 역할 키나 LLM 비밀키를 넣으면 안 됩니다. 공개 클라이언트 키를 사용하는 데이터 접근 권한은 RLS로 제한해야 합니다.
+
+```bash
+npm test
+npm run build
+npm start
+```
+
+## 공개 저장소와 개인 자료
+
+- 이 저장소에는 앱 코드와 예시 자료를 올립니다. 실제 연구 메모·백업 JSON·API 비밀키는 올리지 마세요.
+- `.env`와 그 변형 파일, `imports/`, 개인키 파일은 Git 제외 규칙에 등록돼 있습니다. `.env.example`은 공개용 양식이므로 실제 키를 넣지 마세요.
+- `.gitignore`는 이미 커밋된 비밀정보를 지워주지 않습니다. 비밀키를 잘못 올렸다면 해당 서비스에서 먼저 폐기·재발급해야 합니다.
+
+기술 구성: Next.js · React · React Flow · Supabase · Vercel
+
+[학습 지도 사용 가이드](docs/learning-map.md) · [개발 과정 기록](docs/development-history.md) · [기존 자료 보존 방식](docs/non-todo-reset-plan.md) · [라이선스](LICENSE)
