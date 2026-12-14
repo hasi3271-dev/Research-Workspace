@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImportExistingData from "./import-existing-data";
+import LearningMap from "./learning-map";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
 import { groupTodosByDate } from "../lib/todo-order";
@@ -14,6 +15,7 @@ const tabs = [
   ["projects", "Projects"],
   ["papers", "Papers"],
   ["notes", "Research Notes"],
+  ["learning", "학습 지도"],
   ["star", "STAR Experiences"],
   ["portfolio", "Portfolio"],
   ["jobs", "Job Tracker"],
@@ -64,6 +66,32 @@ export default function Page() {
   const [editor, setEditor] = useState(null);
   const [globalQuery, setGlobalQuery] = useState("");
   const [saveState, setSaveState] = useState(null);
+  const [learningOpened, setLearningOpened] = useState(false);
+
+  useEffect(() => { if (tab === "learning") setLearningOpened(true); }, [tab]);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") === "learning") setTab("learning");
+  }, []);
+
+  const loadLearningMaps = useCallback(async () => {
+    if (!supabase || !user?.id) return [];
+    const { data, error } = await supabase.from(TABLES.notes)
+      .select("id,metadata").eq("user_id", user.id)
+      .contains("metadata", { kind: "learning_map" }).order("created_at");
+    if (error) throw error;
+    return (data || []).map(row => ({ ...row.metadata.learning_map, id: row.id }));
+  }, [user?.id]);
+
+  const saveLearningMap = useCallback(async map => {
+    if (!supabase || !user?.id) throw new Error("Sign in required");
+    const { error } = await supabase.from(TABLES.notes).upsert({
+      id: map.id, user_id: user.id, title: map.title || "학습 지도", body: "개념과 근거를 연결한 학습 지도",
+      note_type: "research", visibility: "private", tags: ["learning-map"],
+      metadata: { kind: "learning_map", workspace_active: true, learning_map: map }
+    });
+    if (error) throw error;
+  }, [user?.id]);
 
   const loadWorkspace = useCallback(async userId => {
     if (!supabase || !userId) return;
@@ -226,7 +254,7 @@ export default function Page() {
       </div>
     </aside>
 
-    <main className="main">
+    <main className={tab === "learning" ? "main main-learning" : "main"}>
       <header>
         <div>
           <h1>{tabs.find(item => item[0] === tab)?.[1]}</h1>
@@ -247,6 +275,8 @@ export default function Page() {
       {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "notes" && <Notes items={activeWorkspace.notes} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
+      {tab === "learning" && authLoading && <div className="statePanel">로그인 상태 확인 중…</div>}
+      {learningOpened && !authLoading && <div hidden={tab !== "learning"}><LearningMap key={user?.id || "demo"} userId={user?.id} papers={activeWorkspace.papers} loadMaps={loadLearningMaps} saveMap={saveLearningMap}/></div>}
       {tab === "star" && <Experiences data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "portfolio" && <Portfolio items={activeWorkspace.portfolioItems} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "jobs" && <Jobs state={viewState}/>}
@@ -1435,7 +1465,7 @@ function toActiveWorkspace(data) {
     projects: data.projects.filter(isActiveWorkspaceRecord),
     papers: data.papers.filter(isActiveWorkspaceRecord),
     paperFigures: data.paperFigures.filter(isActiveWorkspaceRecord),
-    notes: data.notes.filter(isActiveWorkspaceRecord),
+      notes: data.notes.filter(record => isActiveWorkspaceRecord(record) && record.metadata?.kind !== "learning_map"),
     experiences: data.experiences.filter(isActiveWorkspaceRecord),
     portfolioItems: data.portfolioItems.filter(isActiveWorkspaceRecord)
   };

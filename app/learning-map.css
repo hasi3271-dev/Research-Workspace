@@ -1,0 +1,318 @@
+/* =====================================================================
+   학습 지도 — 연구 노트 스타일
+   원칙: 따뜻한 종이색 바탕 · 절제된 포인트(먹청색) · 그림자 최소화
+   글자색은 흰 바탕 대비 4.5:1 이상(WCAG AA)이 되도록 --lm-ink-* 3단계만 사용
+   ===================================================================== */
+
+/* ---------- 0. 앱 안에 삽입될 때(app/page.js) ---------- */
+.main.main-learning{max-width:none;padding:22px 24px 28px}
+.main-learning>header,.main-learning>.demoBanner,.main-learning>.globalSearch{display:none}
+
+/* ---------- 1. 디자인 토큰 ---------- */
+.lm-app,.lm-demo-page{
+  --lm-paper:#faf9f6;      /* 캔버스 바탕 */
+  --lm-surface:#fffefc;    /* 패널·카드 */
+  --lm-sunken:#f3f1ec;     /* 좌측 패널·눌린 버튼 */
+  --lm-line:#e4e0d8;       /* 구분선 */
+  --lm-line-strong:#cfc9be;
+  --lm-ink:#1f2328;        /* 본문 (16:1) */
+  --lm-ink-2:#454b53;      /* 보조 (9:1) */
+  --lm-ink-3:#63686f;      /* 설명·캡션 (5.6:1) */
+  --lm-accent:#2d5f8b;     /* 포인트: 선택·주요 버튼 */
+  --lm-accent-ink:#1f4469;
+  --lm-accent-soft:#e9f0f6;
+  --lm-focus:#5b8fc0;
+  /* 카드 종류 */
+  --lm-concept:#4f6f8f; --lm-concept-soft:#eef2f6;      /* 흰 바탕 대비 ≈5.3:1 */
+  --lm-question:#74589d; --lm-question-soft:#f3eff8;    /* ≈6:1 */
+  --lm-paper-kind:#855a14; --lm-paper-soft:#f8f1e4;     /* ≈5.6:1 */
+  /* 학습 상태: 점 색 / 글자 색 / 배경 */
+  --st-new:#8b9098;      --st-new-ink:#4e535a;      --st-new-bg:#f1f0ed;
+  --st-studying:#3a76b0; --st-studying-ink:#24557f; --st-studying-bg:#e9f1f8;
+  --st-understood:#2f8a62; --st-understood-ink:#1f6146; --st-understood-bg:#e6f3ec;
+  --st-review:#c26a22;   --st-review-ink:#8c4a12;   --st-review-bg:#fbefe3;
+}
+
+/* ---------- 2. 데모 페이지 틀 ---------- */
+.lm-demo-page{padding:18px 24px 24px;background:#f6f5f2;min-height:100vh;color:var(--lm-ink)}
+.lm-demo-brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;color:var(--lm-ink-3);font-size:13px}
+.lm-demo-brand a{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--lm-accent);font-size:20px;font-weight:800}
+.lm-demo-brand a span{font-size:15px;color:var(--lm-ink)}
+
+/* ---------- 3. 공통 요소(버튼·입력) ---------- */
+.lm-app{color:var(--lm-ink);font-size:15px;line-height:1.5;word-break:keep-all}
+.lm-app button{border:1px solid var(--lm-line);border-radius:7px;background:var(--lm-surface);color:var(--lm-ink-2);padding:7px 11px;font-size:13.5px;line-height:1.3;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.lm-app button:hover:not(:disabled){background:var(--lm-sunken);border-color:var(--lm-line-strong);color:var(--lm-ink)}
+.lm-app button:disabled{opacity:.45;cursor:default}
+.lm-app button.active,.lm-app button[aria-pressed="true"]{background:var(--lm-accent-soft);border-color:#b7cadc;color:var(--lm-accent-ink)}
+.lm-app button:focus-visible,.lm-app a:focus-visible,.lm-app select:focus-visible{outline:2px solid var(--lm-focus);outline-offset:2px}
+.lm-app .lm-primary{background:var(--lm-accent);color:#fff;border-color:var(--lm-accent);font-weight:600}
+.lm-app .lm-primary:hover:not(:disabled){background:var(--lm-accent-ink);border-color:var(--lm-accent-ink);color:#fff}
+.lm-app .lm-delete{color:#9b3b3b;border-color:#ecd6d3;background:var(--lm-surface)}
+.lm-app .lm-delete:hover:not(:disabled){background:#fbf0ee;border-color:#d9b2ad;color:#7d2828}
+.lm-app input,.lm-app textarea,.lm-app select{font-family:inherit;color:var(--lm-ink)}
+.lm-app .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- 4. 머리글 ---------- */
+.lm-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:10px}
+.lm-kicker{font-size:12px;color:var(--lm-accent);letter-spacing:.06em;font-weight:700}
+.lm-heading h1{font-size:22px;letter-spacing:-.02em;margin:3px 0 2px;line-height:1.35}
+.lm-heading p{font-size:14px;color:var(--lm-ink-3);margin:0}
+.lm-mode{white-space:nowrap;font-size:12.5px;background:var(--lm-sunken);color:var(--lm-ink-2);padding:6px 11px;border-radius:999px;border:1px solid var(--lm-line)}
+.lm-demo-note{font-size:13px;line-height:1.6;color:var(--lm-ink-3);margin:0 0 12px;padding-left:10px;border-left:3px solid var(--lm-line-strong)}
+.lm-error{display:flex;align-items:center;gap:12px;background:#fbf0ee;color:#8a2c2c;border:1px solid #ecd6d3;padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px}
+.lm-error span{flex:1}
+
+/* ---------- 5. 3단 레이아웃: 목록 | 캔버스 | 노트 ----------
+   화면 높이에 맞춰 고정하고, 패널은 각자 내부에서 스크롤합니다.
+   → 오래 켜두어도 페이지 전체가 밀리지 않고, 캔버스가 항상 최대 크기. */
+.lm-layout{display:grid;grid-template-columns:208px minmax(0,1fr) 380px;height:clamp(620px,calc(100vh - 150px),1200px);background:var(--lm-surface);border:1px solid var(--lm-line);border-radius:12px;overflow:hidden;transition:grid-template-columns .18s}
+.lm-layout.wide-note{grid-template-columns:208px minmax(0,1fr) min(560px,44vw)}
+/* 데모 페이지는 상단 브랜드 줄·안내문만큼 더 빼서 한 화면에 딱 맞춥니다. */
+.lm-demo-page .lm-layout{height:clamp(600px,calc(100vh - 205px),1200px)}
+.lm-pane-switch,.lm-open-note,.lm-back{display:none}
+
+/* ---------- 6. 좌측 패널 ---------- */
+.lm-topics{background:var(--lm-sunken);border-right:1px solid var(--lm-line);padding:14px 10px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0}
+.lm-section-heading{display:flex;align-items:center;justify-content:space-between;padding:0 6px 6px;font-size:13px;color:var(--lm-ink-2)}
+.lm-app .lm-section-heading button{border:1px solid transparent;background:transparent;width:28px;height:28px;padding:0;font-size:19px;line-height:1;color:var(--lm-ink-2)}
+.lm-topic-list{display:grid;gap:4px}
+.lm-app .lm-topic{display:block;text-align:left;border:1px solid transparent;background:transparent;padding:9px 10px;border-radius:8px;position:relative}
+.lm-app .lm-topic.active{background:var(--lm-surface);border-color:var(--lm-line);color:var(--lm-ink)}
+.lm-app .lm-topic.active::before{content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--lm-accent)}
+.lm-topic b{font-size:14px;display:block;line-height:1.45;overflow-wrap:anywhere;font-weight:600}
+.lm-topic small{display:block;font-size:12px;color:var(--lm-ink-3);margin-top:3px}
+.lm-progress{padding:14px 8px 12px;border-top:1px solid var(--lm-line);margin-top:8px}
+.lm-progress>span{font-size:12px;line-height:1.5;color:var(--lm-ink-3);display:block}
+.lm-progress>b{display:block;font-size:24px;margin:4px 0 8px;font-variant-numeric:tabular-nums}
+.lm-progress small{font-size:14px;font-weight:400;color:var(--lm-ink-3)}
+.lm-progress>div{height:5px;background:#e3dfd6;border-radius:4px;overflow:hidden}
+.lm-progress i{height:100%;display:block;background:var(--st-understood);border-radius:4px}
+.lm-legend{display:grid;gap:7px;padding:10px 8px;font-size:12.5px;color:var(--lm-ink-2);border-top:1px solid var(--lm-line)}
+.lm-legend b{font-size:12px;color:var(--lm-ink-3);font-weight:600;margin-top:4px}
+.lm-legend span{display:flex;align-items:center;gap:8px}
+.lm-legend i{flex:none;display:inline-block}
+.lm-legend i.kind{width:12px;height:12px;border-radius:3px;border-left:3px solid var(--lm-concept);background:var(--lm-concept-soft)}
+.lm-legend i.kind.question{border-color:var(--lm-question);background:var(--lm-question-soft)}
+.lm-legend i.kind.paper{border-color:var(--lm-paper-kind);background:var(--lm-paper-soft)}
+.lm-legend i.status{width:8px;height:8px;border-radius:50%;margin:0 2px}
+.lm-topic-footer{display:grid;gap:6px;margin-top:auto;padding-top:14px}
+.lm-topic-footer small{font-size:11.5px;line-height:1.6;color:var(--lm-ink-3);padding:4px}
+
+/* ---------- 7. 가운데: 제목줄 · 도구 모음 · 캔버스 ---------- */
+.lm-workspace{min-width:0;min-height:0;display:flex;flex-direction:column}
+.lm-map-bar{display:flex;align-items:center;gap:12px;padding:10px 16px 4px}
+.lm-map-title{border:1px solid transparent;background:none;font-size:18px;font-weight:700;letter-spacing:-.01em;min-width:0;width:100%;padding:5px 6px;margin-left:-6px;border-radius:6px}
+.lm-map-title:hover{border-color:var(--lm-line)}
+.lm-save{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:var(--lm-ink-3)}
+.lm-save i{width:7px;height:7px;border-radius:50%;background:var(--st-understood)}
+.lm-save.is-busy i{background:var(--st-review)}
+.lm-save.is-error{color:#8a2c2c}.lm-save.is-error i{background:#c0392b}
+
+.lm-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 16px 10px;border-bottom:1px solid var(--lm-line)}
+.lm-tool-group{display:flex;align-items:center;gap:6px}
+.lm-tool-find{flex:1;min-width:220px}
+.lm-tool-end{margin-left:auto}
+.lm-tool-sep{width:1px;height:22px;background:var(--lm-line)}
+.lm-search{position:relative;display:flex;align-items:center;flex:1;max-width:260px;min-width:120px}
+.lm-search>span{position:absolute;left:9px;color:var(--lm-ink-3);font-size:15px;pointer-events:none}
+.lm-search input{width:100%;padding:7px 28px 7px 28px;font-size:13.5px;border:1px solid var(--lm-line);border-radius:7px;background:var(--lm-surface)}
+.lm-app .lm-search-clear{position:absolute;right:4px;border:0;background:transparent;width:22px;height:22px;padding:0;font-size:16px;color:var(--lm-ink-3)}
+.lm-search input:focus,.lm-map-title:focus{outline:2px solid var(--lm-focus);outline-offset:0;border-color:transparent}
+
+.lm-tour{padding:10px 16px;display:flex;align-items:center;gap:14px;background:#f7f5ef;border-bottom:1px solid var(--lm-line)}
+.lm-tour-number{color:var(--lm-accent);font-size:12.5px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lm-tour-body{flex:1;min-width:0}
+.lm-tour b{font-size:14px}
+.lm-tour p{font-size:13px;line-height:1.55;margin:2px 0 0;color:var(--lm-ink-2)}
+.lm-tour-actions{display:flex;gap:6px;align-items:center}
+.lm-tour button{font-size:12.5px;white-space:nowrap;padding:6px 10px}
+.lm-app .lm-tour-close{border:0;background:transparent;font-size:17px;padding:2px 6px;color:var(--lm-ink-3)}
+
+.lm-canvas{position:relative;flex:1;min-height:0;background:var(--lm-paper)}
+.lm-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 16px;border-top:1px solid var(--lm-line);font-size:12px;color:var(--lm-ink-3);min-height:36px;background:var(--lm-surface)}
+.lm-bottom>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.lm-empty-canvas{position:absolute;top:42%;width:100%;text-align:center;color:var(--lm-ink-3);pointer-events:none;font-size:14px}
+
+/* ---------- 8. 카드 ----------
+   왼쪽 굵은 띠 = 카드 종류, 오른쪽 위 알약 = 학습 상태(색 + 글자로 이중 표시). */
+.lm-node{width:252px;min-height:112px;padding:11px 14px 9px 16px;border:1px solid var(--lm-line);border-left:4px solid var(--lm-concept);border-radius:10px;background:var(--lm-surface);box-shadow:0 1px 2px rgba(40,35,25,.05);text-align:left;transition:opacity .15s,border-color .15s,box-shadow .15s}
+.lm-node-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.lm-node-kind{font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--lm-concept)}
+.lm-node strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--lm-ink);font-size:16px;line-height:1.45;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere;word-break:keep-all}
+.lm-node-bottom{margin-top:9px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+.lm-node-flags{display:flex;gap:4px}
+.lm-node-flags em{font-style:normal;font-size:11px;color:var(--lm-ink-3);border:1px solid var(--lm-line);border-radius:4px;padding:1px 6px;background:var(--lm-paper)}
+.lm-app .lm-node-bottom button{border:1px solid var(--lm-line);background:var(--lm-surface);color:var(--lm-ink-2);width:26px;height:24px;padding:0;border-radius:6px;font-size:17px;line-height:1}
+.lm-app .lm-node-bottom button:hover{background:var(--lm-accent-soft);color:var(--lm-accent-ink);border-color:#b7cadc}
+
+.lm-kind-question{border-left-color:var(--lm-question);background:#fdfbff}
+.lm-kind-question .lm-node-kind{color:var(--lm-question)}
+.lm-kind-paper{border-left-color:var(--lm-paper-kind);background:#fffcf5}
+.lm-kind-paper .lm-node-kind{color:var(--lm-paper-kind)}
+
+/* 상태 표시 */
+.lm-status-pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 8px 2px 7px;border-radius:999px;white-space:nowrap;color:var(--st-new-ink);background:var(--st-new-bg)}
+.lm-status-pill i,.lm-status-option i,.lm-legend i.status{width:7px;height:7px;border-radius:50%;background:var(--st-new)}
+.lm-status-pill.studying{color:var(--st-studying-ink);background:var(--st-studying-bg)}
+.lm-status-pill.understood{color:var(--st-understood-ink);background:var(--st-understood-bg)}
+.lm-status-pill.review{color:var(--st-review-ink);background:var(--st-review-bg)}
+.lm-app .studying>i,.lm-app i.status.studying{background:var(--st-studying)}
+.lm-app .understood>i,.lm-app i.status.understood{background:var(--st-understood)}
+.lm-app .review>i,.lm-app i.status.review{background:var(--st-review)}
+
+/* 선택·연결·흐림 상태 */
+.lm-node:hover{border-color:var(--lm-line-strong)}
+.lm-node.is-selected{border-color:var(--lm-accent);border-left-width:4px;box-shadow:0 0 0 3px rgba(45,95,139,.18),0 4px 12px rgba(40,35,25,.08)}
+.lm-node.is-related{border-color:#9fb3c6;box-shadow:0 0 0 2px rgba(45,95,139,.08)}
+/* 카드 전체의 투명도를 낮추면 글자 대비도 떨어집니다. 배경·테두리만 낮춰 구분합니다. */
+.lm-node.is-dimmed{background:var(--lm-sunken);border-color:var(--lm-line);box-shadow:none}
+.lm-node.is-dimmed strong,.lm-node.is-dimmed .lm-node-kind{color:var(--lm-ink-2)}
+.lm-node.is-dimmed .lm-status-pill{color:var(--lm-ink-2);background:var(--lm-sunken)}
+.lm-node.is-dimmed:hover{border-color:var(--lm-line-strong)}
+.lm-kind-question.is-selected,.lm-kind-question.is-related{border-left-color:var(--lm-question)}
+.lm-kind-paper.is-selected,.lm-kind-paper.is-related{border-left-color:var(--lm-paper-kind)}
+.lm-node.is-selected:not(.lm-kind-question):not(.lm-kind-paper),.lm-node.is-related:not(.lm-kind-question):not(.lm-kind-paper){border-left-color:var(--lm-concept)}
+.lm-canvas .react-flow__node:focus-visible{outline:none}
+.lm-canvas .react-flow__node:focus-visible .lm-node{box-shadow:0 0 0 3px var(--lm-focus)}
+
+/* React Flow 기본 요소 */
+.lm-canvas .react-flow__handle{width:10px;height:10px;background:var(--lm-surface);border:2px solid #9aa6b2}
+.lm-canvas .react-flow__handle:hover{background:var(--lm-accent);border-color:var(--lm-accent)}
+.lm-canvas .react-flow__edge:hover .react-flow__edge-path{stroke:#7d8793}
+.lm-canvas .react-flow__controls{box-shadow:none;border:1px solid var(--lm-line);border-radius:8px;overflow:hidden}
+.lm-app .react-flow__controls-button{width:30px;height:30px;padding:6px;border:0;border-radius:0;border-bottom:1px solid var(--lm-line);background:var(--lm-surface)}
+.lm-app .react-flow__controls-button svg{fill:var(--lm-ink-2)}
+.lm-canvas .react-flow__minimap{background:var(--lm-surface);border:1px solid var(--lm-line);border-radius:8px;width:124px;height:80px;overflow:hidden}
+.lm-canvas .react-flow__attribution{font-size:10.5px;background:rgba(255,254,252,.85);padding:2px 6px}
+.lm-canvas .react-flow__attribution a{color:var(--lm-ink-3)}
+
+/* ---------- 9. 우측 노트 패널 ---------- */
+.lm-inspector{border-left:1px solid var(--lm-line);display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--lm-surface)}
+.lm-inspector-bar{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid var(--lm-line);flex:none}
+.lm-inspector-label{flex:1;font-size:12.5px;font-weight:700;color:var(--lm-ink-3)}
+.lm-app .lm-wide-toggle{font-size:12px;padding:5px 9px}
+.lm-inspector-body{padding:16px 20px 24px;overflow-y:auto;flex:1;min-height:0}
+.lm-inspector-heading{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.lm-type-chip{padding:2px 8px;border-radius:5px;font-size:11.5px;font-weight:700;color:var(--lm-concept);background:var(--lm-concept-soft)}
+.lm-type-chip.question{color:var(--lm-question);background:var(--lm-question-soft)}
+.lm-type-chip.paper{color:var(--lm-paper-kind);background:var(--lm-paper-soft)}
+
+.lm-field{display:grid;gap:6px;margin-bottom:16px;min-width:0}
+.lm-field>span,#lm-status-label{display:flex;align-items:baseline;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--lm-ink-2)}
+.lm-field>span small{font-weight:400;color:var(--lm-ink-3);font-variant-numeric:tabular-nums}
+.lm-field input,.lm-field select,.lm-field textarea{border:1px solid var(--lm-line);border-radius:7px;padding:8px 10px;width:100%;min-width:0;background:var(--lm-surface);font-size:14px;line-height:1.6}
+.lm-field input:hover,.lm-field select:hover,.lm-field textarea:hover{border-color:var(--lm-line-strong)}
+.lm-field input:focus,.lm-field select:focus,.lm-field textarea:focus{outline:2px solid var(--lm-focus);outline-offset:-1px;border-color:transparent}
+.lm-field-inline{grid-template-columns:auto 1fr;align-items:center;gap:12px}
+.lm-field-inline select{max-width:160px;justify-self:end}
+
+/* 개념 이름: 긴 한국어 제목도 줄바꿈되어 전부 보이도록 textarea + 내용 높이 자동 맞춤 */
+.lm-field .lm-concept-title{border:1px solid transparent;padding:4px 6px;margin-left:-6px;width:calc(100% + 6px);font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.4;resize:none;field-sizing:content;min-height:1.4em;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+.lm-field .lm-concept-title:hover{border-color:var(--lm-line)}
+
+/* 학습 상태: 한 번에 보이는 선택지 */
+.lm-status-picker{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:3px;background:var(--lm-sunken);border-radius:8px}
+.lm-app .lm-status-option{display:flex;align-items:center;justify-content:center;gap:5px;border-color:transparent;background:transparent;padding:6px 4px;font-size:12.5px;white-space:nowrap;color:var(--lm-ink-2)}
+.lm-app .lm-status-option.active{background:var(--lm-surface);border-color:var(--lm-line);color:var(--lm-ink);font-weight:650;box-shadow:0 1px 2px rgba(40,35,25,.06)}
+.lm-app .lm-status-option.active.studying{color:var(--st-studying-ink)}
+.lm-app .lm-status-option.active.understood{color:var(--st-understood-ink)}
+.lm-app .lm-status-option.active.review{color:var(--st-review-ink)}
+
+/* 긴 메모: 넉넉한 줄간격·읽기 좋은 크기·세로로 늘리기 */
+.lm-note-field textarea{font-size:15px;line-height:1.8;min-height:240px;resize:vertical;padding:12px 14px;background:#fffffd}
+.lm-question-field textarea{font-size:14.5px;line-height:1.7;min-height:96px;resize:vertical;background:#fdfaf3;border-color:#ebe2cf}
+
+.lm-source-box,.lm-connections{border-top:1px solid var(--lm-line);padding-top:14px;margin-top:20px}
+.lm-source-box h3,.lm-connections h3{font-size:13.5px;margin:0 0 12px;color:var(--lm-ink);display:flex;align-items:center;gap:6px}
+.lm-connections h3 small{font-size:12px;font-weight:600;color:var(--lm-ink-3);background:var(--lm-sunken);border-radius:999px;padding:0 7px}
+.lm-source-box a{font-size:14px;color:var(--lm-accent);font-weight:600}
+.lm-linked-paper{font-size:14px;color:var(--lm-accent-ink);line-height:1.5}
+.lm-app .lm-connections button{display:block;width:100%;text-align:left;margin-top:6px;padding:8px 11px}
+.lm-conn-rel{display:block;font-size:11.5px;color:var(--lm-ink-3);margin-bottom:2px}
+.lm-conn-title{display:block;font-size:14px;color:var(--lm-ink);overflow-wrap:anywhere}
+.lm-connections p{font-size:14px;color:var(--lm-ink-3)}
+.lm-inspector-actions{display:grid;gap:8px;margin-top:22px}
+.lm-edge-summary{display:grid;gap:6px;justify-items:start;margin-bottom:18px;padding:12px;background:var(--lm-paper);border:1px solid var(--lm-line);border-radius:8px}
+.lm-edge-summary>span{font-size:12.5px;color:var(--lm-accent-ink);font-weight:600;padding-left:6px}
+.lm-app .lm-edge-summary button{text-align:left;font-weight:600;color:var(--lm-ink)}
+.lm-inspector-empty{padding:70px 24px;text-align:center;color:var(--lm-ink-3)}
+.lm-inspector-empty>span{font-size:36px;color:#c4bdb0}
+.lm-inspector-empty h3{font-size:16px;color:var(--lm-ink-2);margin:8px 0}
+.lm-inspector-empty p,.lm-help{font-size:14px;line-height:1.75;color:var(--lm-ink-3)}
+.lm-loading{padding:40px;background:var(--lm-surface,#fff);border:1px solid #e4e0d8;border-radius:12px}
+
+/* ---------- 10. 반응형 ---------- */
+@media(min-width:1700px){
+  .lm-layout{grid-template-columns:232px minmax(0,1fr) 420px}
+  .lm-layout.wide-note{grid-template-columns:232px minmax(0,1fr) 560px}
+}
+/* 노트북: 좌측 목록을 좁게 */
+@media(max-width:1280px){
+  .lm-layout{grid-template-columns:176px minmax(0,1fr) 340px}
+  .lm-layout.wide-note{grid-template-columns:176px minmax(0,1fr) 460px}
+  .main-learning{padding:18px 12px!important}
+}
+/* 태블릿: 지도 목록을 위쪽 가로 띠로 */
+@media(max-width:1050px){
+  .lm-layout,.lm-layout.wide-note{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+  .lm-topics{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px;border-right:0;border-bottom:1px solid var(--lm-line);padding:8px 10px;overflow-x:auto;overflow-y:hidden}
+  .lm-topic-list{display:flex;gap:4px}
+  .lm-app .lm-topic{white-space:nowrap;padding:6px 10px}
+  .lm-app .lm-topic.active::before{display:none}
+  .lm-topic b{font-size:13px}.lm-topic small{display:none}
+  .lm-section-heading{padding:0;gap:6px;white-space:nowrap}
+  .lm-progress,.lm-legend,.lm-topic-footer small{display:none}
+  .lm-topic-footer{display:flex;padding:0;margin:0 0 0 auto}
+  .lm-topic-footer button{white-space:nowrap}
+  .lm-demo-page{padding:14px}
+}
+/* 휴대폰·세로 태블릿: 지도 / 노트를 탭으로 전환, 각각 화면을 가득 사용 */
+@media(max-width:900px){
+  .lm-heading{display:block}
+  .lm-heading h1{font-size:19px}
+  .lm-heading p{display:none}
+  .lm-mode{display:inline-block;margin-top:6px;font-size:11.5px}
+  .lm-demo-note{font-size:12px;margin-bottom:10px}
+  .lm-demo-brand>span{display:none}
+  .lm-demo-page{padding:10px}
+
+  .lm-pane-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;margin-bottom:8px;background:var(--lm-sunken);border:1px solid var(--lm-line);border-radius:9px;position:sticky;top:6px;z-index:5}
+  .lm-app .lm-pane-switch button{border-color:transparent;background:transparent;padding:8px;font-size:14px;font-weight:600;display:flex;justify-content:center;align-items:baseline;gap:6px;min-width:0}
+  .lm-app .lm-pane-switch button.active{background:var(--lm-surface);border-color:var(--lm-line);color:var(--lm-ink)}
+  .lm-pane-switch small{font-weight:400;font-size:12px;color:var(--lm-ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+
+  /* 머리글은 스크롤로 지나가고, 그 아래 작업 영역이 '지도/노트' 탭 아래 한 화면을 채웁니다. */
+  .lm-kicker{display:none}
+  .lm-topics{scrollbar-width:none}
+  .lm-topics::-webkit-scrollbar{display:none}
+  .lm-layout,.lm-layout.wide-note,.lm-demo-page .lm-layout{display:flex;flex-direction:column;height:calc(100dvh - 64px);min-height:480px}
+  .lm-layout.show-map .lm-inspector{display:none}
+  .lm-layout.show-note .lm-workspace,.lm-layout.show-note .lm-topics{display:none}
+  .lm-inspector{border-left:0;flex:1}
+  .lm-workspace{flex:1}
+  .lm-app .lm-wide-toggle{display:none}
+  .lm-app .lm-back{display:inline-block;font-size:13px;padding:5px 9px}
+  .lm-inspector-bar{padding:8px 12px}
+  .lm-inspector-body{padding:14px 14px 24px}
+
+  .lm-map-bar{padding:8px 12px 2px}
+  .lm-map-title{font-size:16px}
+  .lm-save{font-size:11px}
+  /* 도구 모음: 한 줄 가로 스크롤(줄바꿈으로 캔버스를 잡아먹지 않도록) */
+  .lm-toolbar{flex-wrap:nowrap;overflow-x:auto;padding:6px 12px 8px;scrollbar-width:none}
+  .lm-toolbar::-webkit-scrollbar{display:none}
+  .lm-tool-find{flex:none;min-width:0}
+  .lm-search{width:150px;flex:none}
+  .lm-toolbar button{white-space:nowrap}
+  .lm-tool-end{margin-left:0}
+  .lm-tour{flex-wrap:wrap;gap:8px;padding:10px 12px}
+  .lm-tour-body{flex-basis:calc(100% - 60px)}
+  .lm-tour-actions{margin-left:auto}
+  .lm-canvas .react-flow__minimap{display:none}
+  .lm-app .lm-open-note{display:block;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;max-width:calc(100% - 100px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--lm-ink);color:#fff;border-color:var(--lm-ink);padding:9px 16px;border-radius:999px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  .lm-bottom>span:first-child{display:none}
+  .lm-bottom{justify-content:flex-end;padding:6px 12px}
+  .lm-status-picker{grid-template-columns:repeat(2,1fr)}
+  .lm-node{width:230px}
+}

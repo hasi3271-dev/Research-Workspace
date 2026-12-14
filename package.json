@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "latest",
-    "next": "latest",
+    "@xyflow/react": "^13.1.0",
+    "next": "^16.5.1",
     "react": "latest",
     "react-dom": "latest"
   }
