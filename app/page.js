@@ -59,6 +59,7 @@ const tableLoads = [
 
 export default function Page() {
   const [tab, setTab] = useState("dashboard");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [workspace, setWorkspace] = useState(emptyWorkspace);
@@ -67,6 +68,16 @@ export default function Page() {
   const [globalQuery, setGlobalQuery] = useState("");
   const [saveState, setSaveState] = useState(null);
   const [learningOpened, setLearningOpened] = useState(false);
+
+  useEffect(() => {
+    try { setSidebarCollapsed(localStorage.getItem("research-workspace:sidebar-collapsed") === "true"); } catch {}
+  }, []);
+
+  const toggleSidebar = () => {
+    const collapsed = !sidebarCollapsed;
+    setSidebarCollapsed(collapsed);
+    try { localStorage.setItem("research-workspace:sidebar-collapsed", String(collapsed)); } catch {}
+  };
 
   useEffect(() => { if (tab === "learning") setLearningOpened(true); }, [tab]);
 
@@ -232,8 +243,13 @@ export default function Page() {
     }
   }, [saveRecord]);
 
-  return <div className="app">
+  return <div className={`app${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
     <aside className="sidebar">
+      <button className="sidebarToggle" onClick={toggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" aria-label={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"} title={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d={sidebarCollapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"}/></svg>
+        <span className="sidebarToggleLabel">{sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"}</span>
+      </button>
+      <div id="workspace-navigation" className="sidebarContent" hidden={sidebarCollapsed}>
       <div className="brand">
         <div className="mark">R</div>
         <div>
@@ -242,7 +258,7 @@ export default function Page() {
         </div>
       </div>
 
-      <nav>
+      <nav aria-label="워크스페이스 메뉴">
         {tabs.map(([key, label]) =>
           <button key={key} className={tab === key ? "nav active" : "nav"} onClick={() => setTab(key)}>{label}</button>
         )}
@@ -251,6 +267,7 @@ export default function Page() {
       <div className="sidebarFooter">
         <div className="privacy">{user?.email || "Not signed in"}</div>
         <div className="tiny">Supabase RLS protects user-owned data.</div>
+      </div>
       </div>
     </aside>
 
