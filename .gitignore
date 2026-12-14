@@ -3,5 +3,11 @@ node_modules
 .env
 .env.local
 .env.production
+# Keep environment variants and private research imports out of Git.
+.env.*
+!.env.example
+imports/
+*.pem
+*.key
 .vercel
 .DS_Store
