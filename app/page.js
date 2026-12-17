@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImportExistingData from "./import-existing-data";
 import LearningMap from "./learning-map";
+import MobileToday from "./mobile-today";
+import { localDay } from "../lib/mobile-todos";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
 import { groupTodosByDate } from "../lib/todo-order";
@@ -10,6 +12,7 @@ import { createYearlyPlanItem, dateToMonth, monthToEndDate, monthToStartDate, no
 
 const tabs = [
   ["dashboard", "Dashboard"],
+  ["mobile", "폰 화면"],
   ["todos", "Todos"],
   ["memos", "Quick Memos"],
   ["projects", "Projects"],
@@ -82,7 +85,9 @@ export default function Page() {
   useEffect(() => { if (tab === "learning") setLearningOpened(true); }, [tab]);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("view") === "learning") setTab("learning");
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "learning" || view === "mobile") setTab(view);
+    if (view === "mobile") setSidebarCollapsed(true);
   }, []);
 
   const loadLearningMaps = useCallback(async () => {
@@ -243,6 +248,23 @@ export default function Page() {
     }
   }, [saveRecord]);
 
+  const addMobileTodo = useCallback(async (title, date) => {
+    if (!supabase || !user?.id) throw new Error("Sign in required");
+    const { row } = buildSavePayload("todo", null, { title, date, priority: 3, category: "General" }, user.id);
+    const { data, error } = await supabase.from(TABLES.todos).insert(row).select().single();
+    if (error) throw error;
+    setWorkspace(current => ({ ...current, todos: [...current.todos, data] }));
+  }, [user?.id]);
+
+  const toggleMobileTodo = useCallback(async (item, completed) => {
+    if (!supabase || !user?.id) throw new Error("Sign in required");
+    const { data, error } = await supabase.from(TABLES.todos)
+      .update({ status: completed ? "done" : "open", completed_at: completed ? new Date().toISOString() : null })
+      .eq("id", item.id).eq("user_id", user.id).select().single();
+    if (error) throw error;
+    setWorkspace(current => ({ ...current, todos: current.todos.map(todo => todo.id === data.id ? data : todo) }));
+  }, [user?.id]);
+
   return <div className={`app${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
     <aside className="sidebar">
       <button className="sidebarToggle" onClick={toggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" aria-label={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"} title={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"}>
@@ -284,8 +306,12 @@ export default function Page() {
 
       <DataBanner state={viewState} counts={counts} saveState={saveState}/>
 
-      {viewState.signedIn && <GlobalSearch query={globalQuery} setQuery={setGlobalQuery} results={globalResults} setTab={setTab} openEditor={openEditor}/>}
+      {viewState.signedIn && tab !== "mobile" && <GlobalSearch query={globalQuery} setQuery={setGlobalQuery} results={globalResults} setTab={setTab} openEditor={openEditor}/>}
 
+      {tab === "mobile" && <MobileToday key={user?.id || "guest"} items={workspace.todos} state={viewState} userId={user?.id}
+        signInPanel={<ImportExistingData authOnly/>} onOpenPlanner={() => setTab("todos")}
+        onAdd={addMobileTodo} onToggle={toggleMobileTodo}/>}
+      {tab === "dashboard" && <a className="secondary phoneEntry" href="/?view=mobile">홈 화면 앱용 페이지 열기</a>}
       {tab === "dashboard" && <Dashboard data={activeWorkspace} allCounts={buildCounts(workspace)} counts={counts} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
       {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} openEditor={openEditor} quickUpdate={quickUpdate}/>}
       {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} onAutosave={autosaveMemo} onDelete={deleteRecord}/>}
@@ -1731,13 +1757,13 @@ function formatWeekday(date) {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return localDay();
 }
 
 function addDays(date, days) {
   const parsed = new Date(`${date}T00:00:00`);
   parsed.setDate(parsed.getDate() + days);
-  return parsed.toISOString().slice(0, 10);
+  return localDay(parsed);
 }
 
 function addMonths(date, months) {

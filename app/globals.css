@@ -64,3 +64,27 @@ header h1{margin:0;font-size:28px;letter-spacing:0}header p{margin:5px 0 0;color
 @media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{height:auto;position:static}.main{padding:24px 14px 60px}.grid4{grid-template-columns:1fr 1fr}.two,.three,.cards,.aiGrid,.searchResults{grid-template-columns:1fr}.arch{grid-template-columns:1fr}.arrow{display:none}.monthTabs{grid-template-columns:repeat(6,1fr)}.archiveDay{grid-template-columns:1fr}.workspaceToolbar{display:grid}.editorGrid,.yearPlanFields{grid-template-columns:1fr}.yearPlanPreview>div{grid-template-columns:96px minmax(0,1fr) auto}.memoWorkspace{grid-template-columns:1fr}.memoList{min-height:auto}.memoListItems{grid-template-columns:repeat(2,minmax(0,1fr))}.memoDocument{min-height:620px;padding:18px}.memoTitle{font-size:25px}}
 @media(max-width:900px){.importPreview{grid-template-columns:repeat(3,1fr)}.importResultGrid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.grid4{grid-template-columns:1fr}.tableHead,.tableRow{grid-template-columns:1fr 1fr}.calendar{font-size:9px}.cal{min-height:85px;padding:5px}.importPreview,.importResultGrid,.memoListItems{grid-template-columns:1fr}}
+
+/* Touch-first view, including safe areas in standalone mode. */
+.phoneHome{display:grid;gap:14px;max-width:580px;margin-inline:auto;padding-bottom:env(safe-area-inset-bottom)}
+.phoneCard{padding:clamp(14px,4vw,24px);min-width:0}
+.phoneCard h2{margin:0 0 12px;font-size:21px}
+.phoneCard p{color:var(--muted);line-height:1.5}
+.phoneCard p[role=alert]{color:#b91c1c}
+.phoneHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.phoneHeading h2{margin:4px 0 0}
+.phoneInputRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.phoneInputRow input{min-width:0;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.phoneHome button,.phoneHome summary,.phoneLink{min-height:44px}
+.phoneLink{display:inline-flex;align-items:center;text-decoration:none}
+.phoneHome summary{display:list-item;align-content:center;cursor:pointer}
+.phoneHome button:disabled{opacity:.55;cursor:default}
+.phoneHome :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.phoneTasks{list-style:none;margin:0;padding:0}
+.phoneTasks label{min-height:52px;display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);cursor:pointer}
+.phoneTasks input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+.phoneTasks span{overflow-wrap:anywhere}
+.phoneTasks input:checked+span{text-decoration:line-through;color:var(--muted)}
+.phoneEntry{display:inline-flex;align-items:center;min-height:44px;margin-bottom:12px;text-decoration:none}
+.phoneHome .importAuth input{font-size:16px}
+@media(max-width:600px){.phoneHome .importAuth{display:flex;flex-direction:column;align-items:stretch}}
