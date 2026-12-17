@@ -82,37 +82,51 @@ export default function MobileToday({ items, state, userId, onAdd, onToggle, sig
     }
   }
 
+  // 화면에 보일 한국어 날짜: "2026-12-17" → "12월 17일 목요일" (저장·필터에는 계속 day 문자열 사용)
+  const dayLabel = formatDayLabel(day);
+  // 완료율(0~100): 진행 막대 길이에만 쓰고 계산 로직은 건드리지 않음
+  const percent = rows.length ? Math.round((completed / rows.length) * 100) : 0;
+
   return <div className="phoneHome">
     <section className="panel phoneCard" aria-labelledby="phone-today">
+      {/* 1) 머리: 날짜 · 제목 · 완료 개수 */}
       <div className="phoneHeading">
-        <div><span className="eyebrow">{day}</span><h2 id="phone-today">오늘 할 일</h2></div>
-        {ready && <span className="badge">{completed}/{rows.length} 완료</span>}
+        <div><span className="eyebrow">{dayLabel}</span><h2 id="phone-today">오늘 할 일</h2></div>
+        {ready && <span className="phoneCount" aria-label={`${rows.length}개 중 ${completed}개 완료`}><b>{completed}</b>/{rows.length} 완료</span>}
       </div>
+      {/* 2) 완료율 막대 — 스크린리더용으로 progressbar 역할을 붙임 */}
+      {ready && rows.length > 0 && <div className={percent === 100 ? "phoneProgress complete" : "phoneProgress"}
+        role="progressbar" aria-label="오늘 할 일 완료율" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <i style={{ width: `${percent}%` }}/>
+      </div>}
+      {/* 3) 상태별 화면 (로딩 → 설정 없음 → 로그인 필요 → 오류 → 목록) — 순서와 문구는 기존 그대로 */}
       {state.loading ? <p role="status">할 일을 불러오는 중이에요.</p>
         : !state.configured ? <p>워크스페이스 연결 설정이 필요해요.</p>
         : !state.signedIn ? <p>로그인하면 기존 할 일을 사용할 수 있어요.</p>
         : state.error ? <p role="alert">할 일을 불러오지 못했어요. 위의 Refresh로 다시 시도해 주세요.</p>
         : <>
-          <form className="phoneInputRow" onSubmit={add}>
-            <input aria-label="새 할 일" placeholder="오늘 할 일 빠르게 추가" value={title} maxLength={240}
-              onChange={event => setTitle(event.target.value)} disabled={Boolean(busy)} />
-            <button className="primary" type="submit" disabled={!title.trim() || Boolean(busy)}>{busy === "add" ? "저장 중" : "추가"}</button>
-          </form>
-          {rows.length === 0 && <p>오늘 등록된 할 일이 없어요.</p>}
+          {rows.length === 0 && <p className="phoneEmpty"><b>오늘 등록된 할 일이 없어요.</b>아래 입력창에서 바로 추가해 보세요.</p>}
           <ul className="phoneTasks">
-            {rows.map(item => <li key={item.id}><label>
+            {/* 줄 전체가 label이라 어디를 눌러도 체크됨. 저장 중인 줄은 saving 클래스로 흐리게 */}
+            {rows.map(item => <li key={item.id} className={busy === item.id ? "saving" : undefined}><label>
               <input type="checkbox" checked={done(item)} disabled={Boolean(busy)}
                 onChange={event => { const checked = event.target.checked; submit(item.id, () => onToggle(item, checked)); }} />
               <span>{item.title || "제목 없는 할 일"}</span>
             </label></li>)}
           </ul>
+          {/* 4) 추가 입력줄: 목록 아래에 두고 CSS(.phoneAdd)로 화면 하단에 달라붙게 함 */}
+          <form className="phoneInputRow phoneAdd" onSubmit={add}>
+            <input aria-label="새 할 일" placeholder="할 일 추가…" value={title} maxLength={240} enterKeyHint="done"
+              onChange={event => setTitle(event.target.value)} disabled={Boolean(busy)} />
+            <button className="primary" type="submit" disabled={!title.trim() || Boolean(busy)}>{busy === "add" ? "저장 중" : "추가"}</button>
+          </form>
         </>}
       {notice && <p role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     </section>
     {state.configured && !state.loading && !state.signedIn && signInPanel}
     {state.signedIn && <section className="panel phoneCard" aria-labelledby="phone-papers">
       <h2 id="phone-papers">논문 바로가기</h2>
-      {link && <a className="primary phoneLink" href={link} target="_blank" rel="noopener noreferrer">Notion 논문 페이지 열기 ↗</a>}
+      {link && <a className="primary phoneLink" href={link} target="_blank" rel="noopener noreferrer">Notion 논문 페이지 열기 <span aria-hidden="true">↗</span></a>}
       <details open={!link || undefined}>
         <summary>{link ? "Notion 링크 변경" : "Notion 논문 페이지 연결"}</summary>
         <form className="phoneInputRow" onSubmit={saveLink}>
@@ -124,6 +138,15 @@ export default function MobileToday({ items, state, userId, onAdd, onToggle, sig
         {linkError && <p role="alert">{linkError}</p>}
       </details>
     </section>}
-    <button type="button" className="secondary" onClick={onOpenPlanner}>전체 할 일 열기</button>
+    <button type="button" className="secondary phoneMore" onClick={onOpenPlanner}>전체 할 일 열기 <span aria-hidden="true">→</span></button>
   </div>;
+}
+
+// "YYYY-MM-DD" → "M월 D일 X요일". 문자열이 비어 있으면(첫 렌더 직후) 빈 문자열.
+// new Date("YYYY-MM-DD")는 UTC로 해석되므로 숫자로 쪼개 로컬 날짜를 만든다.
+function formatDayLabel(day) {
+  const [y, m, d] = (day || "").split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const weekday = "일월화수목금토"[new Date(y, m - 1, d).getDay()];
+  return `${m}월 ${d}일 ${weekday}요일`;
 }

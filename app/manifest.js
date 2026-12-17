@@ -7,8 +7,8 @@ export default function manifest() {
     start_url: "/?view=mobile",
     scope: "/",
     display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#f8fafc",
+    background_color: "#f6f5f2",
+    theme_color: "#f6f5f2",
     icons: [192, 512].map(size => ({
       src: `/app-icons/research-${size}.png`, sizes: `${size}x${size}`, type: "image/png", purpose: "any"
     }))
