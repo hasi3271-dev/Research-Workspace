@@ -14,7 +14,7 @@ const IMPORT_ORDER = [
   ["todos", "todos"]
 ];
 
-export default function ImportExistingData({ onImportComplete } = {}) {
+export default function ImportExistingData({ onImportComplete, authOnly = false } = {}) {
   const [files, setFiles] = useState([]);
   const [preview, setPreview] = useState(null);
   const [parseErrors, setParseErrors] = useState([]);
@@ -117,6 +117,7 @@ export default function ImportExistingData({ onImportComplete } = {}) {
   }
 
   return <section className="panel section importPanel">
+    {authOnly ? <SectionTitle title="워크스페이스 로그인" sub="PC에서 쓰던 계정으로 로그인하세요."/> : <>
     <SectionTitle title="Import Existing Data" sub="planner.json, portfolio.json, research-note.json"/>
 
     <div className="importControls">
@@ -130,14 +131,16 @@ export default function ImportExistingData({ onImportComplete } = {}) {
       Import runs only for the current authenticated Supabase user. Existing rows with the same source key are skipped, not overwritten.
     </p>
 
+    </>}
+
     <div className="importAuth">
       <div>
         <span>Signed in as</span>
         <b>{userEmail || "Not signed in"}</b>
       </div>
       {!userEmail ? <>
-        <input type="email" placeholder="Email" value={authEmail} onChange={event => setAuthEmail(event.target.value)}/>
-        <input type="password" placeholder="Password" value={authPassword} onChange={event => setAuthPassword(event.target.value)}/>
+        <input type="email" autoComplete="username" placeholder="Email" value={authEmail} onChange={event => setAuthEmail(event.target.value)}/>
+        <input type="password" autoComplete="current-password" placeholder="Password" value={authPassword} onChange={event => setAuthPassword(event.target.value)}/>
         <button className="secondary" onClick={handleSignIn}>Sign In</button>
       </> : <button className="secondary" onClick={handleSignOut}>Sign Out</button>}
     </div>
