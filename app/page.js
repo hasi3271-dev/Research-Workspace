@@ -75,6 +75,13 @@ export default function Page() {
   const [workspace, setWorkspace] = useState(emptyWorkspace);
   const [dataState, setDataState] = useState({ loading: false, error: null, loadedAt: null });
   const [editor, setEditor] = useState(null);
+  const cardDrafts = useRef(new Map());
+  const lastCards = useRef(new Map());
+  useEffect(() => {
+    cardDrafts.current.clear();
+    lastCards.current.clear();
+    setEditor(null);
+  }, [user?.id]);
   const [globalQuery, setGlobalQuery] = useState("");
   const [saveState, setSaveState] = useState(null);
   const [learningOpened, setLearningOpened] = useState(false);
@@ -186,13 +193,12 @@ export default function Page() {
 
   const openEditor = useCallback((type, record = null, defaults = {}) => {
     setSaveState(null);
-    if (recordTabs[type]) setTab(recordTabs[type]);
-    setEditor({ type, record, defaults });
-  }, []);
-
-  const closeEditor = useCallback(() => {
-    setEditor(null);
-    setSaveState(null);
+    const next = { type, record, defaults };
+    if (recordTabs[type]) {
+      setTab(recordTabs[type]);
+      lastCards.current.set(recordTabs[type], next);
+    }
+    setEditor(next);
   }, []);
 
   const saveRecord = useCallback(async (type, record, values) => {
@@ -276,10 +282,23 @@ export default function Page() {
   const inlineCard = (type, recordId = null, parentId = null) => {
     if (!editor || editor.type !== type || (editor.record?.id || null) !== recordId) return null;
     if (type === "figure" && parentId && (editor.record?.paper_id || editor.defaults?.paper_id) !== parentId) return null;
-    return <RecordEditor key={`${type}:${recordId || "new"}:${editor.defaults?.paper_kind || ""}:${editor.defaults?.paper_id || ""}`} editor={editor} refs={references} saveState={saveState} setSaveState={setSaveState} onSave={saveRecord} onDelete={deleteRecord} onClose={closeEditor}/>;
+    const draftKey = JSON.stringify([type, recordId, recordId ? null : editor.defaults]);
+    const discardDraft = () => {
+      cardDrafts.current.delete(draftKey);
+      if (lastCards.current.get(recordTabs[type]) === editor) lastCards.current.delete(recordTabs[type]);
+      setEditor(current => current === editor ? null : current);
+    };
+    return <RecordEditor key={draftKey} editor={editor} refs={references} saveState={saveState} setSaveState={setSaveState} onSave={saveRecord}
+      initialDraft={cardDrafts.current.get(draftKey)} onDraft={values => cardDrafts.current.set(draftKey, values)}
+      onDelete={async (...args) => { if (await deleteRecord(...args)) discardDraft(); }} onClose={discardDraft}/>;
   };
   const tuckedCard = (type, visibleIds) => editor?.type === type && (!editor.record?.id || !visibleIds.includes(editor.record.id)) ? inlineCard(type, editor.record?.id || null) : null;
-  const changeTab = key => { if (tab !== key) closeEditor(); setTab(key); };
+  const changeTab = key => {
+    if (tab === key) return;
+    setSaveState(null);
+    setEditor(lastCards.current.get(key) || null);
+    setTab(key);
+  };
 
   return <div className={`app${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
     <aside className="sidebar">
@@ -567,7 +586,9 @@ function Notes({ inlineCard, tuckedCard, items, refs, state, openEditor }) {
       <SectionTitle title={date} sub={`${notes.length} notes`}/>
       <div className="cards">
         {notes.map(note => <div key={note.id} className="recordSlot">{inlineCard("note", note.id) || <article className="card noteCard clickable" onClick={() => openEditor("note", note)}>
-          <span className="eyebrow">{normalizedNoteType(note)}</span><h3>{displayTitle(note, "Untitled note")}</h3><p>{note.body || "No note body recorded."}</p>
+          <div className="cardTop"><div><span className="eyebrow">{normalizedNoteType(note)}</span><h3>{displayTitle(note, "Untitled note")}</h3></div>
+            <button className="secondary noteEdit" type="button" aria-label={`${displayTitle(note, "노트")} 수정`} onClick={event => { event.stopPropagation(); openEditor("note", note); }}>수정</button>
+          </div><p>{note.body || "No note body recorded."}</p>
           <div className="metaLine"><span>{refs.projectMap.get(note.project_id)?.title || "No project"}</span><span>{refs.paperMap.get(note.paper_id)?.title || "No paper"}</span>{(note.tags || []).slice(0, 2).map(tag => <span key={tag}>{tag}</span>)}</div>
         </article>}</div>)}
       </div>
@@ -974,18 +995,40 @@ function PortfolioCard({ item, refs, openEditor }) {
   </article>;
 }
 
-function RecordEditor({ editor, refs, saveState, setSaveState, onSave, onDelete, onClose }) {
-  const initial = useMemo(() => formInitialValues(editor.type, editor.record, editor.defaults), [editor]);
-  const [values, setValues] = useState(initial);
-  const title = editor.record?.id ? (editor.record.title || recordNames[editor.type]) :
+// ─────────────────────────────────────────────────────────────
+// 인라인 카드 편집기
+// 목록 안에서 그대로 열리는 카드. 위에서 아래로 "중요한 순서"로 배치한다.
+//   ① 머리줄: 종류 태그 · 새 카드/수정 표시 · 닫기
+//   ② 제목 한 줄 (큰 글씨, 테두리 없는 입력칸 — 노션 페이지 제목처럼)
+//   ③ 핵심 속성 줄 (라벨 | 값) — 종류마다 꼭 필요한 것만
+//   ④ 본문 칸 (긴 글)
+//   ⑤ "추가 정보" 접기 — 링크·연결·행정 정보처럼 가끔 쓰는 칸
+//   ⑥ 저장/취소 줄 (폰에서는 화면 아래에 붙음)
+// 저장 로직·값 이름(values의 key)은 기존과 같다. 배치만 바뀐다.
+// ─────────────────────────────────────────────────────────────
+function RecordEditor({ editor, refs, saveState, setSaveState, onSave, onDelete, onClose, initialDraft, onDraft }) {
+  const [values, setValuesState] = useState(() => initialDraft ?? formInitialValues(editor.type, editor.record, editor.defaults));
+  const latestValues = useRef(values);
+  function setValues(update) {
+    const next = typeof update === "function" ? update(latestValues.current) : update;
+    latestValues.current = next;
+    onDraft(next);
+    setValuesState(next);
+  }
+  const isEdit = Boolean(editor.record?.id);
+  const title = isEdit ? (editor.record.title || recordNames[editor.type]) :
     (editor.type === "paper" && editor.defaults?.paper_kind === "reference" ? "새 참고 문헌" : `새 ${recordNames[editor.type] || "기록"}`);
+  // 머리줄 태그: 논문은 구분(내 원고/읽을 논문)까지 보여 준다
+  const kindLabel = editor.type === "paper"
+    ? ((paperKinds.find(([value]) => value === values.paper_kind) || [, "논문"])[1] || "논문")
+    : (recordNames[editor.type] || "기록");
   const cardRef = useRef(null);
   const [pending, setPending] = useState(false);
 
-  useEffect(() => setValues(initial), [initial]);
   useEffect(() => {
+    // 카드가 열리면 화면에 보이게 하고 첫 입력칸(제목)에 커서를 둔다
     cardRef.current?.scrollIntoView({ block: "nearest" });
-    cardRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    cardRef.current?.querySelector("input, textarea")?.focus({ preventScroll: true });
   }, []);
 
   async function submit(event) {
@@ -1007,133 +1050,224 @@ function RecordEditor({ editor, refs, saveState, setSaveState, onSave, onDelete,
     }
   }
 
-  return <form className="entryCard card" aria-label={title} ref={cardRef} onSubmit={submit}>
+  // 키보드: Ctrl/⌘ + Enter = 저장 (긴 글을 쓰다가 손을 떼지 않고 저장)
+  function onKeyDown(event) {
+    if (!event.nativeEvent.isComposing && event.keyCode !== 229 && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.requestSubmit();
+    }
+  }
+
+  return <form className={`entryCard card entry-${editor.type}`} aria-label={title} ref={cardRef} onSubmit={submit} onKeyDown={onKeyDown}>
       <div className="entryCardHead">
-        <h3>{title}</h3>
-        <span>{editor.record?.id ? "이 카드에 바로 수정" : "이 카드에 바로 작성"}</span>
+        <span className={`entryKind ${editor.type === "paper" ? (values.paper_kind || "unsorted") : editor.type}`}>{kindLabel}</span>
+        <span className="entryMode">{isEdit ? "수정 중" : "새 카드"}</span>
+        <button type="button" className="entryClose" onClick={onClose} disabled={pending} aria-label="닫기" title="닫기">×</button>
       </div>
-      {workspaceGuides[editor.type] && <EditorGuide guide={workspaceGuides[editor.type]}/>}
-      <EditorFields type={editor.type} values={values} setValues={setValues} refs={refs}/>
+      {workspaceGuides[editor.type] && <EditorGuide guide={workspaceGuides[editor.type]} defaultOpen={!isEdit && !isNarrowScreen()}/>}
+      <EditorFields type={editor.type} values={values} setValues={setValues} refs={refs} legacyNote={editor.type === "note" && Boolean(editor.record?.metadata?.note_sections ? editor.record.metadata.note_free_body : editor.record?.body)}/>
       {saveState && !saveState.ok && <div className="importMessages error" role="alert"><p>{saveState.message}</p></div>}
       <div className="editorActions">
+        {isEdit && <button type="button" className="danger" onClick={() => onDelete(editor.type, editor.record)} disabled={pending}>삭제</button>}
+        <span className="entryHint" aria-hidden="true">Ctrl/⌘ + Enter 저장</span>
         <button type="button" className="secondary" onClick={onClose} disabled={pending}>취소</button>
         <button type="submit" className="primary" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
-        {editor.record?.id && <button type="button" className="danger" onClick={() => onDelete(editor.type, editor.record)} disabled={pending}>삭제</button>}
       </div>
     </form>;
 }
 
-function EditorFields({ type, values, setValues, refs }) {
+// 폰처럼 좁은 화면인지 (CSS의 900px 기준과 같음). 카드는 클릭 뒤에만 그려지므로 서버 렌더링과 어긋나지 않음
+// → 폰에서는 작성 기준을 접어 두고 제목·핵심 칸이 먼저 보이게 한다
+function isNarrowScreen() {
+  return typeof window !== "undefined" && window.matchMedia?.("(max-width: 900px)").matches;
+}
+
+// ── 카드 안 배치용 작은 부품 ──────────────────────────────────
+// 제목: 큰 글씨, 테두리 없음. 필수 여부는 기존과 같게 required로 전달
+function TitleInput({ value, onChange, placeholder, required = false, label = "제목" }) {
+  return <label className="entryTitle"><span className="entryTitleLabel">{label}</span>
+    <input value={value || ""} placeholder={placeholder} required={required} onChange={event => onChange(event.target.value)}/>
+  </label>;
+}
+// 핵심 속성 묶음: 안의 label 하나가 "라벨 | 값" 한 줄이 된다 (CSS .entryProps)
+function Props({ children }) { return <div className="entryProps">{children}</div>; }
+// 긴 글 묶음: 라벨이 작은 소제목, 아래에 넓은 입력칸 (CSS .entryLong)
+function Long({ children, className = "" }) { return <div className={`entryLong ${className}`}>{children}</div>; }
+// 가끔 쓰는 칸 접기. 이미 값이 있으면 펼친 채로 시작해서 기존 내용이 숨지 않게 한다
+function More({ title = "추가 정보", values, keys, children }) {
+  const filled = keys.some(key => {
+    const value = values[key];
+    return Array.isArray(value) ? value.length > 0 : String(value ?? "").trim() !== "";
+  });
+  return <details className="entryMore" open={filled || undefined}>
+    <summary>{title}{!filled && <small>선택</small>}</summary>
+    <div className="entryMoreBody">{children}</div>
+  </details>;
+}
+
+// 프로젝트 상태: 저장값(active 등)은 그대로, 보이는 글자만 한국어
+const projectStatusOptions = [["planning", "계획"], ["active", "진행 중"], ["paused", "보류"], ["completed", "완료"], ["archived", "보관"]];
+
+function EditorFields({ type, values, setValues, refs, legacyNote }) {
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
+  const relationKeys = ["project_id", ...(["todo", "note", "experience", "portfolio", "paper"].includes(type) ? ["paper_id"] : [])];
   const commonRelations = <>
-    <SelectField label="연결할 과제" value={values.project_id || ""} onChange={value => set("project_id", value)} options={[["", "None"], ...refs.projects.map(item => [item.id, displayTitle(item, "Project")])]}/>
-    {["todo", "note", "experience", "portfolio", "paper"].includes(type) && <SelectField label="연결할 논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={[["", "None"], ...refs.papers.map(item => [item.id, displayTitle(item, "Paper")])]}/>}
+    <SelectField label="연결할 과제" value={values.project_id || ""} onChange={value => set("project_id", value)} options={[["", "연결 안 함"], ...refs.projects.map(item => [item.id, displayTitle(item, "Project")])]}/>
+    {relationKeys.includes("paper_id") && <SelectField label="연결할 논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={[["", "연결 안 함"], ...refs.papers.map(item => [item.id, displayTitle(item, "Paper")])]}/>}
   </>;
 
   if (type === "todo") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="날짜" type="date" value={values.date} onChange={value => set("date", value)}/>
-    <TextField label="분류" value={values.category} onChange={value => set("category", value)}/>
-    <SelectField label="우선순위" value={String(values.priority || 3)} onChange={value => set("priority", value)} options={["1", "2", "3", "4", "5"].map(item => [item, item])}/>
-    <label className="checkField"><input type="checkbox" checked={Boolean(values.completed)} onChange={event => set("completed", event.target.checked)}/> 완료</label>
-    {commonRelations}
-    <TextArea label="할 일 메모" value={values.description} onChange={value => set("description", value)}/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="무엇을 할까요?" required/>
+    <Props>
+      <TextField label="날짜" type="date" value={values.date} onChange={value => set("date", value)}/>
+      <SelectField label="우선순위" value={String(values.priority || 3)} onChange={value => set("priority", value)} options={["1", "2", "3", "4", "5"].map(item => [item, item === "1" ? "1 · 가장 높음" : item === "5" ? "5 · 낮음" : item])}/>
+      <TextField label="분류" value={values.category} onChange={value => set("category", value)} placeholder="예: Research"/>
+      <label className="checkField"><span>완료</span><input type="checkbox" checked={Boolean(values.completed)} onChange={event => set("completed", event.target.checked)}/></label>
+    </Props>
+    <Long><TextArea label="메모" value={values.description} onChange={value => set("description", value)} placeholder="필요하면 짧게"/></Long>
+    <More title="연결" values={values} keys={relationKeys}><Props>{commonRelations}</Props></More>
   </div>;
 
   if (type === "project") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
-    <SelectField label="상태" value={values.status} onChange={value => set("status", value)} options={[["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"], ["archived", "Archived"], ["planning", "Planning"]]}/>
-    <SelectField label="분야" value={values.area} onChange={value => set("area", value)} options={projectAreas.filter(item => item !== "All").map(item => [item, item])}/>
-    <TextField label="진행률 (%)" type="number" value={values.progress} onChange={value => set("progress", value)}/>
-    <TextField label="시작 월" type="month" value={values.start_month} onChange={value => set("start_month", value)}/>
-    <TextField label="종료 월" type="month" value={values.end_month} onChange={value => set("end_month", value)}/>
-    <TextField label="주관 기관" value={values.organization} onChange={value => set("organization", value)}/>
-    <TextField label="연구책임자" value={values.principal_investigator} onChange={value => set("principal_investigator", value)}/>
-    <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
-    <TextField label="사업·지원 기관" value={values.program} onChange={value => set("program", value)}/>
-    <TextField label="다음 작업" value={values.next_action} onChange={value => set("next_action", value)}/>
-    <TextArea label="과제 한 줄 소개" value={values.summary} onChange={value => set("summary", value)}/>
-    <TextArea label="최종 목표·산출물" value={values.objectives} onChange={value => set("objectives", value)}/>
-    <TextArea label="연구 내용" value={values.project_content} onChange={value => set("project_content", value)}/>
-    <ProjectPlanEditor items={values.yearly_plan} onChange={value => set("yearly_plan", value)}/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="과제 이름" required/>
+    <Props>
+      <SelectField label="상태" value={values.status} onChange={value => set("status", value)} options={projectStatusOptions}/>
+      <SelectField label="분야" value={values.area} onChange={value => set("area", value)} options={projectAreas.filter(item => item !== "All").map(item => [item, item])}/>
+      <TextField label="진행률 (%)" type="number" value={values.progress} onChange={value => set("progress", value)}/>
+      <div className="propPair"><TextField label="시작 월" type="month" value={values.start_month} onChange={value => set("start_month", value)}/><TextField label="종료 월" type="month" value={values.end_month} onChange={value => set("end_month", value)}/></div>
+      <TextField label="다음 작업" value={values.next_action} onChange={value => set("next_action", value)} placeholder="이번 주에 할 일 하나"/>
+    </Props>
+    <Long>
+      <TextArea label="과제 한 줄 소개" value={values.summary} onChange={value => set("summary", value)}/>
+      <TextArea label="최종 목표·산출물" value={values.objectives} onChange={value => set("objectives", value)}/>
+    </Long>
+    <More title="과제 정보" values={values} keys={["organization", "principal_investigator", "role", "program", "project_content"]}>
+      <Props>
+        <TextField label="주관 기관" value={values.organization} onChange={value => set("organization", value)}/>
+        <TextField label="연구책임자" value={values.principal_investigator} onChange={value => set("principal_investigator", value)}/>
+        <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
+        <TextField label="사업·지원 기관" value={values.program} onChange={value => set("program", value)}/>
+      </Props>
+      <Long><TextArea label="연구 내용" value={values.project_content} onChange={value => set("project_content", value)}/></Long>
+    </More>
+    <More title="연차별 계획" values={values} keys={["yearly_plan"]}>
+      <ProjectPlanEditor items={values.yearly_plan} onChange={value => set("yearly_plan", value)}/>
+    </More>
   </div>;
 
-  if (type === "paper") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
-    <SelectField label="논문 구분" value={values.paper_kind} onChange={value => setValues(current => ({
-      ...current, paper_kind: value,
-      stage: value === "reference" ? (readingStages.includes(current.stage) ? current.stage : readingStages[0]) : (readingStages.includes(current.stage) ? "Idea" : current.stage)
-    }))} options={paperKinds}/>
-    <SelectField label="진행 단계" value={values.stage} onChange={value => set("stage", value)} options={(values.paper_kind === "reference" ? readingStages : paperStages).map(item => [item, item])}/>
-    {values.paper_kind === "reference"
-      ? <TextField label="DOI" value={values.doi} onChange={value => set("doi", value)}/>
-      : <TextField label="다음 마감" type="date" value={values.deadline_on} onChange={value => set("deadline_on", value)}/>}
-
-    <TextField label="저널" value={values.journal} onChange={value => set("journal", value)}/>
-    <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
-    <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
-    {commonRelations}
-    <TextArea label={values.paper_kind === "reference" ? "핵심 결과 · 비교할 조건 · 인용할 그림" : "연구 질문 · 주요 결과"} value={values.summary} onChange={value => set("summary", value)}/>
-    {/* 한 줄 전체 폭: 카드에 그대로 보이는 문장이라 길게 써도 잘리지 않게 */}
-    {values.paper_kind !== "reference" && <div className="wide"><TextField label="다음 수정·작업 하나" value={values.next_action} onChange={value => set("next_action", value)}/></div>}
-  </div>;
+  if (type === "paper") {
+    const isReference = values.paper_kind === "reference";
+    return <div className="editorGrid">
+      <TitleInput value={values.title} onChange={value => set("title", value)} placeholder={isReference ? "논문 제목" : "원고 제목 (가제도 괜찮아요)"} required/>
+      <Props>
+        <SelectField label="논문 구분" value={values.paper_kind} onChange={value => setValues(current => ({
+          ...current, paper_kind: value,
+          stage: value === "reference" ? (readingStages.includes(current.stage) ? current.stage : readingStages[0]) : (readingStages.includes(current.stage) ? "Idea" : current.stage)
+        }))} options={paperKinds}/>
+        <SelectField label={isReference ? "읽기 상태" : "진행 단계"} value={values.stage} onChange={value => set("stage", value)} options={(isReference ? readingStages : paperStages).map(item => [item, item])}/>
+        {isReference
+          ? <TextField label="DOI" value={values.doi} onChange={value => set("doi", value)} placeholder="10.xxxx/…"/>
+          : <TextField label="다음 마감" type="date" value={values.deadline_on} onChange={value => set("deadline_on", value)}/>}
+        {!isReference && <TextField label="다음 수정·작업" value={values.next_action} onChange={value => set("next_action", value)} placeholder="하나만 적기"/>}
+      </Props>
+      <Long><TextArea label={isReference ? "핵심 결과 · 비교할 조건 · 인용할 그림" : "연구 질문 · 주요 결과"} value={values.summary} onChange={value => set("summary", value)}/></Long>
+      <More values={values} keys={["journal", "role", "skills", ...relationKeys]}>
+        <Props>
+          <TextField label="저널" value={values.journal} onChange={value => set("journal", value)}/>
+          <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
+          <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
+          {commonRelations}
+        </Props>
+      </More>
+    </div>;
+  }
 
   if (type === "figure") return <div className="editorGrid">
-    <SelectField label="논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={refs.papers.map(item => [item.id, displayTitle(item, "Paper")])}/>
-    <TextField label="그림 번호" value={values.figure_label} onChange={value => set("figure_label", value)}/>
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
-    <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
-    <TextField label="그림이 뒷받침하는 주장" value={values.claim} onChange={value => set("claim", value)}/>
-    <TextField label="데이터·파일 위치" value={values.data} onChange={value => set("data", value)}/>
-    <TextField label="다음 작업" value={values.next} onChange={value => set("next", value)}/>
-    <TextField label="참고 자료" value={values.reference} onChange={value => set("reference", value)}/>
-    <TextArea label="그림 설명" value={values.caption} onChange={value => set("caption", value)}/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="그림 제목"/>
+    <Props>
+      <TextField label="그림 번호" value={values.figure_label} onChange={value => set("figure_label", value)} placeholder="예: Fig. 3"/>
+      <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
+      <TextField label="다음 작업" value={values.next} onChange={value => set("next", value)}/>
+    </Props>
+    <Long>
+      <TextField label="그림이 뒷받침하는 주장" value={values.claim} onChange={value => set("claim", value)}/>
+      <TextArea label="그림 설명" value={values.caption} onChange={value => set("caption", value)}/>
+    </Long>
+    <More values={values} keys={["data", "reference"]}>
+      <Props>
+        <SelectField label="논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={refs.papers.map(item => [item.id, displayTitle(item, "Paper")])}/>
+        <TextField label="데이터·파일 위치" value={values.data} onChange={value => set("data", value)}/>
+        <TextField label="참고 자료" value={values.reference} onChange={value => set("reference", value)}/>
+      </Props>
+    </More>
   </div>;
 
   if (type === "memo") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
-    <TextArea label="메모" value={values.body} onChange={value => set("body", value)} required/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="제목 (선택)"/>
+    <Long><TextArea label="메모" value={values.body} onChange={value => set("body", value)} required/></Long>
   </div>;
 
   if (type === "note") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
-    <SelectField label="노트 종류" value={values.note_type} onChange={value => set("note_type", value)} options={noteTypes.filter(item => item !== "All").map(item => [item, item])}/>
-    <TextField label="태그" value={values.tags} onChange={value => set("tags", value)}/>
-    {commonRelations}
-    {noteSections.map(([key, label, hint]) => <TextArea key={key} label={label} placeholder={hint} value={values[key]} onChange={value => set(key, value)}/>)}
-    {values.body && <TextArea label="기존 메모" value={values.body} onChange={value => set("body", value)}/>}
-
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="무엇에 대한 노트인가요?"/>
+    <Props>
+      <SelectField label="노트 종류" value={values.note_type} onChange={value => set("note_type", value)} options={noteTypes.filter(item => item !== "All").map(item => [item, item])}/>
+      <TextField label="태그" value={values.tags} onChange={value => set("tags", value)} placeholder="쉼표로 구분"/>
+    </Props>
+    <Long>
+      {noteSections.map(([key, label, hint]) => <TextArea key={key} label={label} placeholder={hint} value={values[key]} onChange={value => set(key, value)}/>)}
+      {(legacyNote || values.body) && <TextArea label="기존 메모" value={values.body} onChange={value => set("body", value)}/>}
+    </Long>
+    <More title="연결" values={values} keys={relationKeys}><Props>{commonRelations}</Props></More>
   </div>;
 
   if (type === "experience") return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="날짜" type="date" value={values.occurred_on} onChange={value => set("occurred_on", value)}/>
-    <TextField label="분류" value={values.category} onChange={value => set("category", value)}/>
-    <TextField label="역량·키워드" value={values.skills} onChange={value => set("skills", value)}/>
-    {commonRelations}
-    <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
-    <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
-    <TextArea label="상황" value={values.situation} onChange={value => set("situation", value)}/>
-    <TextArea label="내 과제·역할" value={values.task} onChange={value => set("task", value)}/>
-    <TextArea label="내가 한 행동" value={values.action} onChange={value => set("action", value)}/>
-    <TextArea label="결과·수치" value={values.result} onChange={value => set("result", value)}/>
-    <TextArea label="배운 점" value={values.lessons_learned} onChange={value => set("lessons_learned", value)}/>
-    <TextArea label="AI 사용 방식" value={values.ai_usage} onChange={value => set("ai_usage", value)}/>
-    <TextArea label="근거·첨부 자료" value={values.evidence} onChange={value => set("evidence", value)}/>
-    <TextArea label="면접에서 말할 한 문장" value={values.interview_talking_point} onChange={value => set("interview_talking_point", value)}/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="어떤 일이었나요? (한 줄)" required/>
+    <Props>
+      <TextField label="날짜" type="date" value={values.occurred_on} onChange={value => set("occurred_on", value)}/>
+      <TextField label="분류" value={values.category} onChange={value => set("category", value)}/>
+      <TextField label="역량·키워드" value={values.skills} onChange={value => set("skills", value)} placeholder="쉼표로 구분"/>
+    </Props>
+    {/* STAR 네 칸: 넓은 화면에서는 2×2, 폰에서는 한 줄씩 */}
+    <Long className="starGrid">
+      <TextArea label="S · 상황" value={values.situation} onChange={value => set("situation", value)}/>
+      <TextArea label="T · 내 과제·역할" value={values.task} onChange={value => set("task", value)}/>
+      <TextArea label="A · 내가 한 행동" value={values.action} onChange={value => set("action", value)}/>
+      <TextArea label="R · 결과·수치" value={values.result} onChange={value => set("result", value)}/>
+    </Long>
+    <Long><TextArea label="면접에서 말할 한 문장" value={values.interview_talking_point} onChange={value => set("interview_talking_point", value)}/></Long>
+    <More values={values} keys={["lessons_learned", "ai_usage", "evidence", "github_url", "deployment_url", ...relationKeys]}>
+      <Long>
+        <TextArea label="배운 점" value={values.lessons_learned} onChange={value => set("lessons_learned", value)}/>
+        <TextArea label="근거·첨부 자료" value={values.evidence} onChange={value => set("evidence", value)}/>
+        <TextArea label="AI 사용 방식" value={values.ai_usage} onChange={value => set("ai_usage", value)}/>
+      </Long>
+      <Props>
+        <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
+        <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
+        {commonRelations}
+      </Props>
+    </More>
   </div>;
 
   return <div className="editorGrid">
-    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="연도" type="number" value={values.year} onChange={value => set("year", value)}/>
-    <SelectField label="분류" value={values.category} onChange={value => set("category", value)} options={portfolioCategories.map(item => [item, item])}/>
-    <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
-    <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
-    <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
-    <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
-    {commonRelations}
-    <TextArea label="대표 성과·내 기여" value={values.summary} onChange={value => set("summary", value)}/>
-    <TextArea label="공개 가능한 근거" value={values.evidence} onChange={value => set("evidence", value)}/>
+    <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="보여줄 성과 이름" required/>
+    <Props>
+      <TextField label="연도" type="number" value={values.year} onChange={value => set("year", value)}/>
+      <SelectField label="분류" value={values.category} onChange={value => set("category", value)} options={portfolioCategories.map(item => [item, item])}/>
+      <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
+    </Props>
+    <Long>
+      <TextArea label="대표 성과·내 기여" value={values.summary} onChange={value => set("summary", value)}/>
+      <TextArea label="공개 가능한 근거" value={values.evidence} onChange={value => set("evidence", value)}/>
+    </Long>
+    <More values={values} keys={["skills", "github_url", "deployment_url", ...relationKeys]}>
+      <Props>
+        <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
+        <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
+        <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
+        {commonRelations}
+      </Props>
+    </More>
   </div>;
 }
 
@@ -1147,7 +1281,7 @@ function ProjectPlanEditor({ items = [], onChange }) {
       <div><h4>연차별 계획</h4><p>연차별 목표, 수행 내용과 산출물을 기록합니다.</p></div>
       <button type="button" className="secondary" onClick={add}>＋ 연차 추가</button>
     </div>
-    {items.length === 0 && <p className="mutedText">연차 계획이 없습니다. Add Year를 눌러 1차년도부터 추가하세요.</p>}
+    {items.length === 0 && <p className="mutedText">아직 연차 계획이 없어요. ＋ 연차 추가를 눌러 1차년도부터 적어 보세요.</p>}
     {items.map((item, index) => <section className="yearPlanEditor" key={item.id || index}>
       <div className="yearPlanTitle">
         <TextField label="연차 이름" value={item.label} onChange={value => update(index, "label", value)}/>
@@ -1156,7 +1290,7 @@ function ProjectPlanEditor({ items = [], onChange }) {
       <div className="yearPlanFields">
         <TextField label="시작 월" type="month" value={item.start_month} onChange={value => update(index, "start_month", value)}/>
         <TextField label="종료 월" type="month" value={item.end_month} onChange={value => update(index, "end_month", value)}/>
-        <SelectField label="상태" value={item.status} onChange={value => update(index, "status", value)} options={[["planning", "Planning"], ["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"]]}/>
+        <SelectField label="상태" value={item.status} onChange={value => update(index, "status", value)} options={projectStatusOptions.filter(([value]) => value !== "archived")}/>
         <TextField label="진행률 (%)" type="number" value={item.progress} onChange={value => update(index, "progress", value)}/>
         <TextArea label="연차 목표" value={item.objective} onChange={value => update(index, "objective", value)}/>
         <TextArea label="수행 내용" value={item.activities} onChange={value => update(index, "activities", value)}/>
@@ -1166,8 +1300,8 @@ function ProjectPlanEditor({ items = [], onChange }) {
   </section>;
 }
 
-function TextField({ label, value, onChange, type = "text", required = false }) {
-  return <label><span>{label}</span><input type={type} value={value || ""} onChange={event => onChange(event.target.value)} required={required}/></label>;
+function TextField({ label, value, onChange, type = "text", required = false, placeholder }) {
+  return <label><span>{label}</span><input type={type} value={value || ""} placeholder={placeholder} onChange={event => onChange(event.target.value)} required={required}/></label>;
 }
 
 function TextArea({ label, value, onChange, required = false, placeholder }) {
@@ -1237,18 +1371,18 @@ function TimelineArchive({ grouped, renderItem }) {
   </div>;
 }
 
-// 편집기 맨 위의 "한 건의 기준" 안내.
-// guide = [한 건의 단위, 무엇을 적을지, "예: …"] — lib/workspace-guides.js 의 배열 그대로 사용.
-// 예시 문장의 "예:" 머리말은 떼어 내고 화면에서는 작은 라벨로 따로 보여 준다(읽기 쉬움).
-function EditorGuide({ guide }) {
+// 카드 맨 위의 "한 건의 기준" 안내 (lib/workspace-guides.js).
+// guide = [한 건의 단위, 무엇을 적을지, "예: …"]
+// 한 줄 요약(단위)만 보이고, 눌러 펼치면 설명·예시가 나온다.
+// 새 카드에서는 펼친 채로, 기존 카드를 고칠 때는 접힌 채로 시작 → 수정할 때 방해되지 않게.
+function EditorGuide({ guide, defaultOpen = false }) {
   const [unit, body, example] = guide;
   const exampleText = (example || "").replace(/^예\s*:\s*/, "");
-  return <aside className="editorGuide" aria-label="작성 기준">
-    <span className="editorGuideLabel">한 건의 기준</span>
-    <b>{unit}</b>
+  return <details className="editorGuide" open={defaultOpen || undefined}>
+    <summary><span className="editorGuideLabel">한 건 =</span><b>{unit}</b></summary>
     <p>{body}</p>
     {exampleText && <p className="editorGuideExample"><span>예시</span>{exampleText}</p>}
-  </aside>;
+  </details>;
 }
 
 function InlineEmpty({ items, message }) {
