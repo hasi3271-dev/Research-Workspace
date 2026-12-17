@@ -293,7 +293,7 @@ export default function Page() {
       </div>
     </aside>
 
-    <main className={tab === "learning" ? "main main-learning" : "main"}>
+    <main className={tab === "learning" ? "main main-learning" : tab === "mobile" ? "main main-mobile" : "main"}>
       <header>
         <div>
           <h1>{tabs.find(item => item[0] === tab)?.[1]}</h1>
