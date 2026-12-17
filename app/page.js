@@ -67,11 +67,32 @@ const tableLoads = [
   ["portfolioItems", TABLES.portfolioItems, DEFAULT_SELECTS.portfolioItems, [["featured", { ascending: false }], ["sort_order", { ascending: true }], ["updated_at", { ascending: false }]]]
 ];
 
-export default function Page() {
-  const [tab, setTab] = useState("dashboard");
+const sampleUser = { id: "example-only", email: "예시 데이터" };
+const sampleTabs = tabs.filter(([key]) => Object.values(recordTabs).includes(key));
+const sampleTableKey = Object.fromEntries(Object.entries(TABLES).map(([key, table]) => [table, key]));
+function cardSample() {
+  const date = todayIso();
+  const meta = { workspace_active: true };
+  const base = { user_id: sampleUser.id, created_at: date, updated_at: date, metadata: meta };
+  return {
+    ...emptyWorkspace,
+    projects: [{ ...base, id: "sample-project", title: "예시 · 소재 계산 프로젝트", status: "active", summary: "계산 결과를 비교할 기준을 정리하는 가상 과제", next_action: "비교표 항목 확정" }],
+    papers: [
+      { ...base, id: "sample-paper", project_id: "sample-project", title: "예시 · 계산 방법 비교 원고", status: "drafting", metadata: { ...meta, paper_kind: "manuscript", next_action: "방법 표 초안 작성" } },
+      { ...base, id: "sample-reference", title: "예시 · 참고 문헌", status: "reading", metadata: { ...meta, paper_kind: "reference" } }
+    ],
+    notes: [{ ...base, id: "sample-note", title: "예시 · 계산 조건 메모", body: "표에 정리할 비교 항목을 결정했다.", note_type: "research", project_id: "sample-project" }],
+    todos: [{ ...base, id: "sample-todo", title: "예시 · 계산 비교표 정리", status: "open", todo_date: date, priority: 3 }],
+    experiences: [{ ...base, id: "sample-star", title: "예시 · 비교 기준을 만든 경험", situation: "결과의 비교 방식이 팀마다 달랐다.", action: "공통 비교표를 제안했다.", occurred_on: date }],
+    portfolioItems: [{ ...base, id: "sample-portfolio", title: "예시 · 연구 결과 발표", summary: "문제를 정의하고 결과를 정리한 사례", item_type: "case_study", published_at: date }]
+  };
+}
+
+export default function Page({ cardPreview = false } = {}) {
+  const [tab, setTab] = useState(cardPreview ? "notes" : "dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState(cardPreview ? sampleUser : null);
+  const [authLoading, setAuthLoading] = useState(!cardPreview);
   const [workspace, setWorkspace] = useState(emptyWorkspace);
   const [dataState, setDataState] = useState({ loading: false, error: null, loadedAt: null });
   const [editor, setEditor] = useState(null);
@@ -117,6 +138,7 @@ export default function Page() {
   }, [user?.id]);
 
   const loadWorkspace = useCallback(async userId => {
+    if (cardPreview) { setWorkspace(cardSample()); return; }
     if (!supabase || !userId) return;
 
     setDataState({ loading: true, error: null, loadedAt: null });
@@ -128,9 +150,10 @@ export default function Page() {
       setWorkspace(emptyWorkspace);
       setDataState({ loading: false, error: error.message, loadedAt: null });
     }
-  }, []);
+  }, [cardPreview]);
 
   useEffect(() => {
+    if (cardPreview) return;
     let mounted = true;
 
     if (!supabase) {
@@ -157,7 +180,7 @@ export default function Page() {
       mounted = false;
       listener?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [cardPreview]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -180,7 +203,7 @@ export default function Page() {
     loading: authLoading || dataState.loading,
     error: dataState.error,
     signedIn: Boolean(user?.id),
-    configured: Boolean(supabase),
+    configured: cardPreview || Boolean(supabase),
     loadedAt: dataState.loadedAt
   };
 
@@ -196,6 +219,15 @@ export default function Page() {
   }, []);
 
   const saveRecord = useCallback(async (type, record, values) => {
+    if (cardPreview) {
+      const { table, row } = buildSavePayload(type, record, values, sampleUser.id);
+      const key = sampleTableKey[table];
+      if (!key) throw new Error("이 미리보기에서는 지원하지 않는 항목이에요.");
+      const id = record?.id || crypto.randomUUID();
+      const sample = { ...record, ...row, id, updated_at: todayIso(), created_at: record?.created_at || todayIso() };
+      setWorkspace(current => ({ ...current, [key]: record?.id ? current[key].map(item => item.id === id ? sample : item) : [sample, ...current[key]] }));
+      return;
+    }
     if (!supabase || !user?.id) throw new Error("You must be signed in before saving.");
 
     const { table, row } = buildSavePayload(type, record, values, user.id);
@@ -206,7 +238,7 @@ export default function Page() {
     const { error } = await query;
     if (error) throw error;
     await loadWorkspace(user.id);
-  }, [loadWorkspace, user?.id]);
+  }, [cardPreview, loadWorkspace, user?.id]);
 
   const autosaveMemo = useCallback(async (record, values) => {
     if (!supabase || !user?.id) throw new Error("You must be signed in before saving.");
@@ -229,6 +261,14 @@ export default function Page() {
   }, [user?.id]);
 
   const deleteRecord = useCallback(async (type, record) => {
+    if (cardPreview) {
+      if (!record?.id || !window.confirm("이 예시 카드를 삭제할까요?")) return false;
+      const key = sampleTableKey[tableForEditorType(type)?.table];
+      if (!key) return false;
+      setWorkspace(current => ({ ...current, [key]: current[key].filter(item => item.id !== record.id) }));
+      setEditor(null);
+      return true;
+    }
     if (!supabase || !user?.id || !record?.id) return false;
     if (!window.confirm(`Delete "${displayTitle(record, "this record")}"? This cannot be undone.`)) return false;
 
@@ -244,7 +284,7 @@ export default function Page() {
     await loadWorkspace(user.id);
     setSaveState({ ok: true, message: "Deleted." });
     return true;
-  }, [loadWorkspace, user?.id]);
+  }, [cardPreview, loadWorkspace, user?.id]);
 
   const quickUpdate = useCallback(async (type, record, values) => {
     setSaveState(null);
@@ -297,14 +337,14 @@ export default function Page() {
       </div>
 
       <nav aria-label="워크스페이스 메뉴">
-        {tabs.map(([key, label]) =>
+        {(cardPreview ? sampleTabs : tabs).map(([key, label]) =>
           <button key={key} className={tab === key ? "nav active" : "nav"} onClick={() => changeTab(key)}>{label}</button>
         )}
       </nav>
 
       <div className="sidebarFooter">
         <div className="privacy">{user?.email || "Not signed in"}</div>
-        <div className="tiny">Supabase RLS protects user-owned data.</div>
+        <div className="tiny">{cardPreview ? "이 페이지는 실제 계정과 연결되지 않습니다." : "Supabase RLS protects user-owned data."}</div>
       </div>
       </div>
     </aside>
@@ -320,7 +360,7 @@ export default function Page() {
         </button>
       </header>
 
-      <DataBanner state={viewState} counts={counts} saveState={saveState}/>
+      {cardPreview ? <div className="demoBanner" role="status">예시 데이터 미리보기 · 카드를 추가하거나 수정해도 실제 사이트에는 저장되지 않아요. 새로고침하면 초기화돼요.</div> : <DataBanner state={viewState} counts={counts} saveState={saveState}/>}
 
       {viewState.signedIn && tab !== "mobile" && <GlobalSearch query={globalQuery} setQuery={setGlobalQuery} results={globalResults} setTab={setTab} openEditor={openEditor}/>}
 
