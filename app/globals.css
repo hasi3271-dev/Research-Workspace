@@ -331,15 +331,6 @@ header p{margin:6px 0 0;color:var(--muted);font-size:13px}
 @keyframes rwFade{from{opacity:0}to{opacity:1}}
 @keyframes rwSlide{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}
 
-/* 편집기 맨 위 "한 건의 기준" 안내 상자 (workspace-guides.js)
-   - 왼쪽 포인트 막대로 '안내'임을 표시, 입력칸보다 눈에 덜 띄게 연한 바탕
-   - 예시는 별도 줄 + 작은 라벨로 분리 */
-.editorGuide{display:grid;gap:4px;margin:0 0 18px;padding:14px 16px;border-radius:10px;background:var(--accent-soft);border-left:3px solid var(--accent)}
-.editorGuideLabel{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--accent)}
-.editorGuide b{font-size:15px;color:var(--accent2)}
-.editorGuide p{margin:2px 0 0;color:var(--text-2);line-height:1.65;font-size:13px}
-.editorGuideExample{display:flex;gap:8px;align-items:baseline;margin-top:6px!important;padding-top:8px;border-top:1px dashed var(--accent-line);color:var(--muted)!important}
-.editorGuideExample span{flex:none;font-size:11px;font-weight:700;color:var(--accent);background:var(--panel);border:1px solid var(--accent-line);border-radius:999px;padding:1px 8px}
 
 /* ---------- 15. 빠른 메모 ---------- */
 .memoWorkspace{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start}
@@ -553,19 +544,124 @@ header p{margin:6px 0 0;color:var(--muted);font-size:13px}
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
 
-/* Cards are edited in document flow, not a drawer or overlay. */
-.entryCard.card{display:block;min-width:0;width:100%;margin:0 0 16px;padding:clamp(15px,3vw,26px);border:1px solid var(--accent-line);background:var(--panel);box-sizing:border-box}
-.entryCardHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.entryCardHead h3{margin:0;overflow-wrap:anywhere}
-.entryCardHead span{font-size:12px;color:var(--muted)}
+/* =====================================================================
+   19. 인라인 카드 편집기 (.entryCard) — 목록 안에서 바로 쓰는 카드
+   위계: 머리줄(작게) → 제목(크게) → 핵심 속성 줄 → 본문 칸 → 추가 정보(접힘) → 저장 줄
+   - 팝업·오버레이 없음: 카드 자체만 테두리와 그림자로 살짝 떠 보이게
+   - 입력칸은 평소엔 테두리 없이 글자처럼, 마우스를 올리거나 쓰는 중일 때만 칸이 드러남(노션 방식)
+   ===================================================================== */
+.srOnly{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.entryCard.card{display:block;min-width:0;width:100%;margin:0 0 16px;padding:0;border:1px solid var(--accent-line);border-radius:14px;background:var(--panel);box-shadow:0 0 0 4px rgba(45,95,139,.07),var(--shadow-lift);overflow:clip;animation:entryIn .16s ease-out}
+.entryCard.card:hover{transform:none}
+@keyframes entryIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+/* 2열 카드 목록 안에서 열리면 한 줄 전체를 차지 → 입력 폭이 반쪽으로 좁아지지 않게 */
+.cards>.recordSlot:has(>.entryCard){grid-column:1/-1}
 .recordSlot{min-width:0}
 .recordSlot>.card:not(.entryCard){height:100%}
-.entryCard .editorGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
-.entryCard .editorGrid label{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
-.entryCard .editorGrid label>span{font-weight:700;color:var(--text)}
-.entryCard .editorGrid input:not([type="checkbox"]),.entryCard .editorGrid select,.entryCard .editorGrid textarea{min-width:0;width:100%;border-radius:6px;background:var(--soft);border-color:transparent}
-.entryCard .editorGrid input:focus,.entryCard .editorGrid select:focus,.entryCard .editorGrid textarea:focus{border-color:var(--accent);background:var(--panel)}
-.entryCard .editorGrid textarea{min-height:66px;resize:vertical}
-.entryCard .editorGrid .checkField{display:flex}
-.entryCard .editorActions{margin-top:15px;flex-wrap:wrap}
+
+/* ① 머리줄 */
+.entryCardHead{display:flex;align-items:center;gap:8px;padding:12px 14px 0 22px}
+.entryKind{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent2)}
+.entryKind.reference{background:var(--ok-soft);color:var(--ok)}
+.entryKind.unsorted{background:var(--soft);color:var(--muted)}
+.entryKind.experience,.entryKind.portfolio{background:var(--warn-soft);color:var(--warn)}
+.entryMode{font-size:12px;color:var(--muted)}
+.entryClose{margin-left:auto;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:22px;line-height:1;display:grid;place-items:center}
+.entryClose:hover{background:var(--soft);color:var(--text)}
+
+/* 작성 기준 안내: 한 줄 요약, 눌러서 펼침 */
+.entryCard .editorGuide{margin:10px 22px 0;padding:0;border-radius:9px;background:var(--accent-soft);border:0}
+.editorGuide summary{display:flex;align-items:baseline;gap:7px;padding:8px 12px;cursor:pointer;list-style:none;font-size:13px}
+.editorGuide summary::-webkit-details-marker{display:none}
+.editorGuide summary::after{content:"";width:6px;height:6px;margin-left:auto;align-self:center;border-right:1.5px solid var(--accent);border-bottom:1.5px solid var(--accent);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.editorGuide[open] summary::after{transform:rotate(-135deg)}
+.editorGuideLabel{font-size:11.5px;font-weight:800;color:var(--accent)}
+.editorGuide b{color:var(--accent2);font-weight:700}
+.editorGuide p{margin:0;padding:0 12px 8px;color:var(--text-2);font-size:12.5px;line-height:1.65}
+.editorGuideExample{display:flex;gap:8px;align-items:baseline;color:var(--muted)!important;padding-bottom:10px!important}
+.editorGuideExample span{flex:none;font-size:10.5px;font-weight:700;color:var(--accent);background:var(--panel);border-radius:999px;padding:1px 7px}
+
+/* 카드 안 격자: 한 열로 쌓고 덩어리 사이 간격만 둔다 */
+.entryCard .editorGrid{display:flex;flex-direction:column;gap:14px;padding:6px 22px 4px}
+.entryCard .editorGrid label{display:block}
+
+/* ② 제목: 테두리 없는 큰 입력칸 */
+.entryTitle input{width:100%;border:0;background:transparent;padding:6px 0 2px;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.3;color:var(--text);min-height:0}
+.entryTitle input::placeholder{color:#b3ada2;font-weight:700}
+.entryTitle input:focus{outline:0;box-shadow:none}
+
+/* ③ 핵심 속성 줄: [라벨 120px | 값] — 노션 속성 표처럼 */
+.entryProps{display:grid;gap:2px;max-width:680px} /* 넓은 화면에서 값이 오른쪽 끝까지 퍼지지 않게 */
+.entryProps>label,.entryProps>.propPair>label{display:grid!important;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:10px;min-height:38px;padding:0;border:0}
+.entryProps label>span{font-size:13px;font-weight:500;color:var(--muted)}
+.entryProps .propPair{display:grid;grid-template-columns:1fr 1fr;gap:1px 18px}
+.entryProps .propPair>label:last-child{grid-template-columns:auto minmax(0,1fr)}
+.entryProps input:not([type=checkbox]),.entryProps select{width:100%;min-width:0;min-height:34px;padding:6px 9px;border:1px solid transparent;border-radius:7px;background:transparent;font-size:14px;color:var(--text);transition:background .12s,border-color .12s}
+/* 빈 칸도 입력칸임을 알 수 있게 아주 옅은 바탕을 깔고, 올리면 조금 진하게 */
+.entryProps input:not([type=checkbox]),.entryProps select{background:#f9f7f3}
+.entryProps input:not([type=checkbox]):hover,.entryProps select:hover{background:var(--soft)}
+.entryProps input::placeholder{color:#aaa49a}
+.entryProps .checkField{display:grid!important;font-weight:500!important}
+.entryProps .checkField input{width:20px;height:20px;margin:0 9px}
+
+/* ④ 본문 칸: 작은 소제목 + 넓은 입력칸 */
+.entryLong{display:grid;gap:12px}
+.entryLong label>span,.entryMore .projectPlanHead h4{display:block;margin-bottom:5px;font-size:12.5px;font-weight:700;color:var(--text-2)}
+.entryLong textarea,.entryLong input{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fdfcfa;font-size:14px;line-height:1.65;color:var(--text);transition:background .12s,border-color .12s,box-shadow .12s}
+.entryLong textarea{min-height:76px;resize:vertical}
+.entryLong textarea::placeholder,.entryLong input::placeholder{color:#aaa49a}
+.starGrid{grid-template-columns:1fr 1fr}
+.entryCard .entryLong .wide{grid-column:auto} /* TextArea의 wide(전체 폭) 설정을 카드 안에서는 해제 → STAR 2×2 가능 */
+.starGrid label>span{color:var(--accent2)}
+
+/* 공통 포커스: 쓰는 칸만 또렷하게 */
+.entryCard :is(.entryProps input:not([type=checkbox]),.entryProps select,.entryLong textarea,.entryLong input,.yearPlanFields input,.yearPlanFields select,.yearPlanFields textarea):focus{outline:0;background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px rgba(45,95,139,.14)}
+
+/* ⑤ 추가 정보 접기 */
+.entryMore{border-top:1px solid var(--line);padding-top:4px}
+.entryMore summary{display:flex;align-items:center;gap:8px;min-height:38px;cursor:pointer;list-style:none;font-size:13px;font-weight:700;color:var(--text-2)}
+.entryMore summary::-webkit-details-marker{display:none}
+.entryMore summary::before{content:"";width:6px;height:6px;margin:0 4px 0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.entryMore[open] summary::before{transform:rotate(45deg)}
+.entryMore summary small{font-size:11px;font-weight:500;color:var(--muted)}
+.entryMore summary:hover{color:var(--accent2)}
+.entryMoreBody{display:grid;gap:12px;padding:4px 0 6px}
+.entryMore .projectPlanEditor{border-top:0;padding-top:0;margin:0}
+.entryMore .yearPlanEditor{background:var(--bg)}
+
+/* ⑥ 저장 줄: 카드 아래에 붙고, 긴 카드에서는 화면 아래에 달라붙음 */
+.entryCard .editorActions{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:12px 22px calc(12px + env(safe-area-inset-bottom));background:rgba(255,254,252,.94);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-top:1px solid var(--line)}
+.entryCard .editorActions .danger{margin-right:0}
+.entryHint{margin-left:auto;margin-right:6px;font-size:11.5px;color:var(--muted)}
+.entryCard .importMessages{margin:10px 22px 0}
+
+/* 할 일 목록·그림 목록 안에서 열릴 때 여백 */
 .figureList>.entryCard,.figureList>div>.entryCard{margin-top:9px}
+.timeline .entryCard,.dayGroup .entryCard{margin:10px 12px}
+
+@media(max-width:900px){
+  .entryCardHead{padding:10px 8px 0 16px}
+  .entryCard .editorGuide{margin:8px 16px 0}
+  .entryCard .editorGrid{padding:4px 16px 2px;gap:12px}
+  .entryTitle input{font-size:20px}
+  /* 폰: 속성은 [라벨 위, 값 아래]가 아니라 그대로 한 줄 유지하되 라벨 폭을 줄임 */
+  .entryProps>label,.entryProps>.propPair>label{grid-template-columns:92px minmax(0,1fr);min-height:44px}
+  .entryProps .propPair{grid-template-columns:1fr}
+  .entryProps .propPair>label:last-child{grid-template-columns:92px minmax(0,1fr)}
+  /* iOS 자동 확대 방지: 입력 글자 16px */
+  .entryCard input,.entryCard select,.entryCard textarea{font-size:16px!important}
+  .entryTitle input{font-size:20px!important}
+  .starGrid{grid-template-columns:1fr}
+  .entryCard .editorActions{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  .entryCard .editorActions>button{min-height:var(--tap)}
+  .entryCard .editorActions .primary{flex:1}
+  .entryHint{display:none}
+  .entryCard .editorActions .danger{margin-right:auto}
+  .timeline .entryCard,.dayGroup .entryCard{margin:8px}
+}
+
+.entryTitleLabel{display:block;font-size:12.5px;font-weight:700;color:var(--muted)}
+.noteEdit{flex-shrink:0}
+.timeline .entryCard,.dayGroup .entryCard{width:auto}
+.entryTitle input:focus-visible{box-shadow:0 2px 0 var(--accent)}
