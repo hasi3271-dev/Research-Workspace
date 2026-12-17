@@ -41,6 +41,10 @@ const projectAreas = ["All", "Research", "Career", "Development", "Personal"];
 const paperStages = ["Idea", "In Progress", "Writing", "Submitted", "Revision", "Accepted", "Published", "Archived"];
 const readingStages = ["읽을 예정", "읽는 중", "정리 완료"];
 const paperKinds = [["", "미분류"], ["manuscript", "내 원고"], ["reference", "읽을 논문"]];
+const recordTabs = { todo: "todos", project: "projects", paper: "papers", figure: "papers", note: "notes", experience: "star", portfolio: "portfolio" };
+const recordNames = { todo: "할 일", project: "과제", paper: "논문", figure: "그림", note: "연구 노트", experience: "STAR 경험", portfolio: "포트폴리오" };
+const noteSections = [["context", "무엇을 확인했나요?", "계산 조건, 읽은 문헌, 미팅에서 나온 질문 등"], ["finding", "결과·결정", "나중에 다시 찾아볼 핵심을 적어요."], ["evidence", "근거·원본 위치", "파일 경로, DOI, 그림 번호, 회의록 링크 등"], ["next", "다음 확인", "추가로 확인할 조건이나 다음 작업"]];
+const noteText = values => [values.body, ...noteSections.map(([key, label]) => values[key]?.trim() && `${label}\n${values[key].trim()}`)].filter(Boolean).join("\n\n");
 const noteTypes = ["All", "meeting", "research", "paper", "idea", "experiment", "feedback", "miscellaneous"];
 const portfolioCategories = ["Research Project", "Publication", "Award", "Presentation / Seminar", "Education / Training", "Certification", "Development Project", "Other"];
 
@@ -182,6 +186,7 @@ export default function Page() {
 
   const openEditor = useCallback((type, record = null, defaults = {}) => {
     setSaveState(null);
+    if (recordTabs[type]) setTab(recordTabs[type]);
     setEditor({ type, record, defaults });
   }, []);
 
@@ -268,6 +273,14 @@ export default function Page() {
     setWorkspace(current => ({ ...current, todos: current.todos.map(todo => todo.id === data.id ? data : todo) }));
   }, [user?.id]);
 
+  const inlineCard = (type, recordId = null, parentId = null) => {
+    if (!editor || editor.type !== type || (editor.record?.id || null) !== recordId) return null;
+    if (type === "figure" && parentId && (editor.record?.paper_id || editor.defaults?.paper_id) !== parentId) return null;
+    return <RecordEditor key={`${type}:${recordId || "new"}:${editor.defaults?.paper_kind || ""}:${editor.defaults?.paper_id || ""}`} editor={editor} refs={references} saveState={saveState} setSaveState={setSaveState} onSave={saveRecord} onDelete={deleteRecord} onClose={closeEditor}/>;
+  };
+  const tuckedCard = (type, visibleIds) => editor?.type === type && (!editor.record?.id || !visibleIds.includes(editor.record.id)) ? inlineCard(type, editor.record?.id || null) : null;
+  const changeTab = key => { if (tab !== key) closeEditor(); setTab(key); };
+
   return <div className={`app${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
     <aside className="sidebar">
       <button className="sidebarToggle" onClick={toggleSidebar} aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation" aria-label={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"} title={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"}>
@@ -285,7 +298,7 @@ export default function Page() {
 
       <nav aria-label="워크스페이스 메뉴">
         {tabs.map(([key, label]) =>
-          <button key={key} className={tab === key ? "nav active" : "nav"} onClick={() => setTab(key)}>{label}</button>
+          <button key={key} className={tab === key ? "nav active" : "nav"} onClick={() => changeTab(key)}>{label}</button>
         )}
       </nav>
 
@@ -316,21 +329,21 @@ export default function Page() {
         onAdd={addMobileTodo} onToggle={toggleMobileTodo}/>}
       {tab === "dashboard" && <a className="secondary phoneEntry" href="/?view=mobile">홈 화면 앱용 페이지 열기</a>}
       {tab === "dashboard" && <Dashboard data={activeWorkspace} allCounts={buildCounts(workspace)} counts={counts} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
-      {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} openEditor={openEditor} quickUpdate={quickUpdate}/>}
+      {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor} quickUpdate={quickUpdate}/>}
       {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} onAutosave={autosaveMemo} onDelete={deleteRecord}/>}
-      {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
-      {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
-      {tab === "notes" && <Notes items={activeWorkspace.notes} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
+      {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
+      {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
+      {tab === "notes" && <Notes items={activeWorkspace.notes} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
       {tab === "learning" && authLoading && <div className="statePanel">로그인 상태 확인 중…</div>}
       {learningOpened && !authLoading && <div hidden={tab !== "learning"}><LearningMap key={user?.id || "demo"} userId={user?.id} papers={activeWorkspace.papers} loadMaps={loadLearningMaps} saveMap={saveLearningMap}/></div>}
-      {tab === "star" && <Experiences data={activeWorkspace} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
-      {tab === "portfolio" && <Portfolio items={activeWorkspace.portfolioItems} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
+      {tab === "star" && <Experiences data={activeWorkspace} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
+      {tab === "portfolio" && <Portfolio items={activeWorkspace.portfolioItems} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
       {tab === "jobs" && <Jobs state={viewState}/>}
       {tab === "calendar" && <Calendar tasks={workspace.todos} state={viewState} openEditor={openEditor}/>}
       {tab === "ai" && <AI/>}
       {tab === "settings" && <Settings counts={counts} legacyCounts={legacyCounts} state={viewState} onImportComplete={() => user?.id && loadWorkspace(user.id)}/>}
 
-      {editor && <RecordEditor editor={editor} refs={references} saveState={saveState} setSaveState={setSaveState} onSave={saveRecord} onDelete={deleteRecord} onClose={closeEditor}/>}
+
     </main>
   </div>;
 }
@@ -352,7 +365,7 @@ function Dashboard({ data, allCounts, counts, refs, state, openEditor }) {
         <h2>{todayTodos.length}개 오늘 Todo</h2>
         <p>지연 {overdueTodos.length}개, 7일 내 마감 {weekTodos.length}개. Projects, Papers, Notes, Experiences, Portfolio는 새로 작성한 항목만 표시합니다.</p>
       </div>
-      <button className="secondary" onClick={() => openEditor("todo", null, { due_on: today })}>Add Todo</button>
+      <button className="secondary" onClick={() => openEditor("todo", null, { due_on: today })}>＋ 할 일 추가</button>
     </section>
 
     <div className="three">
@@ -398,7 +411,7 @@ function Dashboard({ data, allCounts, counts, refs, state, openEditor }) {
   </DataViewState>;
 }
 
-function Todos({ items, refs, state, openEditor, quickUpdate }) {
+function Todos({ inlineCard, tuckedCard, items, refs, state, openEditor, quickUpdate }) {
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
@@ -422,11 +435,11 @@ function Todos({ items, refs, state, openEditor, quickUpdate }) {
   });
   const byDate = groupTodosByDate(filtered, todoDate, todayIso());
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No todos found" emptyBody="Imported planner items and paper tasks will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("todo", null, { due_on: monthDate(year, month, 1) })}>Add Todo</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section plannerShell">
       <div className="workspaceToolbar">
         <SectionTitle title="Planner" sub="Year, month, day and todos"/>
-        <button className="secondary" onClick={() => openEditor("todo", null, { due_on: monthDate(year, month, 1) })}>Add Todo</button>
+        <button className="secondary" onClick={() => openEditor("todo", null, { due_on: monthDate(year, month, 1) })}>＋ 할 일 추가</button>
       </div>
       <div className="filterBar">
         <label><span>Year</span><select value={year} onChange={event => setYear(Number(event.target.value))}>{years.map(item => <option key={item}>{item}</option>)}</select></label>
@@ -439,6 +452,7 @@ function Todos({ items, refs, state, openEditor, quickUpdate }) {
       </div>
     </section>
 
+    {tuckedCard("todo", filtered.map(item => item.id))}
     <div className="timeline">
       {byDate.length === 0 && <StatePanel title="No todos in this view" body="Change filters or add a todo for this month."/>}
       {byDate.map(([date, dayItems]) => <section className="panel dayGroup" key={date}>
@@ -446,39 +460,40 @@ function Todos({ items, refs, state, openEditor, quickUpdate }) {
           <span><b>{formatDay(date)}</b><small>{formatWeekday(date)}</small></span>
           <strong>{dayItems.filter(item => !isDone(item)).length} open</strong>
         </button>
-        {dayItems.map(item => <div className={isDone(item) ? "task done clickable" : "task clickable"} key={item.id} onClick={() => openEditor("todo", item)}>
+        {dayItems.map(item => <div key={item.id}>{inlineCard("todo", item.id) || <div className={isDone(item) ? "task done clickable" : "task clickable"} onClick={() => openEditor("todo", item)}>
           <button className="check" onClick={event => {
             event.stopPropagation();
             quickUpdate("todo", item, { completed: !isDone(item), title: item.title, date: todoDate(item), priority: item.priority, category: todoCategory(item), project_id: item.project_id || "", paper_id: item.paper_id || "" });
           }}>{isDone(item) ? "✓" : ""}</button>
           <b>{displayTitle(item, "Untitled todo")}</b>
           <small>{todoCategory(item)} | P{item.priority || 3} {refs.projectMap.get(item.project_id)?.title ? `| ${refs.projectMap.get(item.project_id).title}` : ""}</small>
-        </div>)}
+        </div>}</div>)}
       </section>)}
     </div>
   </DataViewState>;
 }
 
-function Projects({ data, refs, state, openEditor }) {
+function Projects({ inlineCard, tuckedCard, data, refs, state, openEditor }) {
   const [area, setArea] = useState("All");
   const filtered = data.projects.filter(project => area === "All" || projectArea(project) === area);
 
-  return <DataViewState state={state} isEmpty={data.projects.length === 0} emptyTitle="No projects found" emptyBody="Imported projects will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("project")}>Add Project</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Projects by Status" sub="Active work, held ideas and completed records"/>
-        <button className="secondary" onClick={() => openEditor("project")}>Add Project</button>
+        <button className="secondary" onClick={() => openEditor("project")}>＋ 과제 추가</button>
       </div>
       <div className="filterBar">
         <label><span>Area</span><select value={area} onChange={event => setArea(event.target.value)}>{projectAreas.map(item => <option key={item}>{item}</option>)}</select></label>
       </div>
     </section>
+    {tuckedCard("project", filtered.map(item => item.id))}
     {projectStatusGroups.map(([label, statuses]) => {
       const groupItems = filtered.filter(project => statuses.includes(project.status || "planning"));
       return <section className="panel section" key={label}>
         <SectionTitle title={label} sub={`${groupItems.length} projects`}/>
         <div className="cards">
-          {groupItems.map(project => <ProjectCard key={project.id} project={project} data={data} refs={refs} openEditor={openEditor}/>)}
+          {groupItems.map(project => <div key={project.id} className="recordSlot">{inlineCard("project", project.id) || <ProjectCard project={project} data={data} refs={refs} openEditor={openEditor}/>}</div>)}
         </div>
         <InlineEmpty items={groupItems} message="No projects in this group."/>
       </section>;
@@ -486,7 +501,7 @@ function Projects({ data, refs, state, openEditor }) {
   </DataViewState>;
 }
 
-function Papers({ data, refs, state, openEditor }) {
+function Papers({ inlineCard, tuckedCard, data, refs, state, openEditor }) {
   const [kind, setKind] = useState("all");
   const [project, setProject] = useState("");
   const papers = data.papers.filter(item => (kind === "all" || paperKind(item) === kind) && (!project || item.project_id === project));
@@ -497,8 +512,8 @@ function Papers({ data, refs, state, openEditor }) {
       <div className="workspaceToolbar">
         <SectionTitle title="논문·문헌" sub="내 원고의 진행과 참고 문헌의 읽기 상태를 따로 보기"/>
         <div className="toolbarActions">
-          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "manuscript" })}>내 원고 추가</button>
-          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "reference" })}>읽을 논문 추가</button>
+          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "manuscript" })}>＋ 내 원고 추가</button>
+          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "reference" })}>＋ 읽을 논문 추가</button>
         </div>
       </div>
       <div className="filterBar">
@@ -508,18 +523,19 @@ function Papers({ data, refs, state, openEditor }) {
       {/* 논문이 아예 없을 때와 필터 결과가 없을 때 문구를 구분 */}
       <InlineEmpty items={papers} message={data.papers.length ? "이 조건에 맞는 논문이 없어." : "아직 기록한 논문이 없어. 위 버튼으로 내 원고나 읽을 논문을 추가해."}/>
     </section>
+    {tuckedCard("paper", papers.map(item => item.id))}
     {papersByStage.map(([stage, papers]) => <section className="panel section" key={stage}>
       {/* 단계 이름만으로는 원고 단계인지 읽기 단계인지 헷갈리므로 구분을 함께 표시 */}
       <SectionTitle title={stage} sub={`${stage === "미분류" ? "기존 기록" : readingStages.includes(stage) ? "읽을 논문" : "원고 진행"} · ${papers.length}편`}/>
       <div className="cards">
-        {papers.map(paper => <PaperCard key={paper.id} paper={paper} data={data} refs={refs} openEditor={openEditor}/>)}
+        {papers.map(paper => <div key={paper.id} className="recordSlot">{inlineCard("paper", paper.id) || <PaperCard paper={paper} data={data} refs={refs} openEditor={openEditor} inlineCard={inlineCard}/>}</div>)}
       </div>
       <InlineEmpty items={papers} message="No papers in this stage."/>
     </section>)}
   </DataViewState>;
 }
 
-function Notes({ items, refs, state, openEditor }) {
+function Notes({ inlineCard, tuckedCard, items, refs, state, openEditor }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("All");
   const [project, setProject] = useState("All");
@@ -533,11 +549,11 @@ function Notes({ items, refs, state, openEditor }) {
   });
   const grouped = groupByValue(filtered, note => dateKey(note.updated_at || note.created_at));
 
-  return <DataViewState state={state} isEmpty={researchItems.length === 0} emptyTitle="No research notes found" emptyBody="Imported research-note records will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("note")}>Add Note</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Research Notes" sub="Search and classify notes by type and relationship"/>
-        <button className="secondary" onClick={() => openEditor("note")}>Add Note</button>
+        <button className="secondary" onClick={() => openEditor("note")}>＋ 연구 노트 추가</button>
       </div>
       <div className="filterBar">
         <label><span>Search</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search notes"/></label>
@@ -546,13 +562,14 @@ function Notes({ items, refs, state, openEditor }) {
         <label><span>Paper</span><select value={paper} onChange={event => setPaper(event.target.value)}><option>All</option>{refs.papers.map(item => <option key={item.id} value={item.id}>{displayTitle(item, "Paper")}</option>)}</select></label>
       </div>
     </section>
+    {tuckedCard("note", filtered.map(item => item.id))}
     {grouped.map(([date, notes]) => <section className="panel section" key={date}>
       <SectionTitle title={date} sub={`${notes.length} notes`}/>
       <div className="cards">
-        {notes.map(note => <article className="card noteCard clickable" key={note.id} onClick={() => openEditor("note", note)}>
+        {notes.map(note => <div key={note.id} className="recordSlot">{inlineCard("note", note.id) || <article className="card noteCard clickable" onClick={() => openEditor("note", note)}>
           <span className="eyebrow">{normalizedNoteType(note)}</span><h3>{displayTitle(note, "Untitled note")}</h3><p>{note.body || "No note body recorded."}</p>
           <div className="metaLine"><span>{refs.projectMap.get(note.project_id)?.title || "No project"}</span><span>{refs.paperMap.get(note.paper_id)?.title || "No paper"}</span>{(note.tags || []).slice(0, 2).map(tag => <span key={tag}>{tag}</span>)}</div>
-        </article>)}
+        </article>}</div>)}
       </div>
     </section>)}
   </DataViewState>;
@@ -698,7 +715,7 @@ function Memos({ items, state, onAutosave, onDelete }) {
   </DataViewState>;
 }
 
-function Experiences({ data, refs, state, openEditor }) {
+function Experiences({ inlineCard, tuckedCard, data, refs, state, openEditor }) {
   const [year, setYear] = useState("All");
   const [month, setMonth] = useState("All");
   const [category, setCategory] = useState("All");
@@ -718,11 +735,11 @@ function Experiences({ data, refs, state, openEditor }) {
   });
   const byYear = groupTimeline(filtered, experienceDate);
 
-  return <DataViewState state={state} isEmpty={data.experiences.length === 0} emptyTitle="No STAR experiences found" emptyBody="Imported experiences will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("experience", null, { occurred_on: todayIso() })}>Add Experience</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Experience Timeline" sub="Chronological STAR archive for interviews and applications"/>
-        <button className="secondary" onClick={() => openEditor("experience", null, { occurred_on: todayIso() })}>Add Experience</button>
+        <button className="secondary" onClick={() => openEditor("experience", null, { occurred_on: todayIso() })}>＋ 경험 추가</button>
       </div>
       <div className="filterBar">
         <label><span>Year</span><select value={year} onChange={event => setYear(event.target.value)}><option>All</option>{years.map(item => <option key={item}>{item}</option>)}</select></label>
@@ -732,11 +749,12 @@ function Experiences({ data, refs, state, openEditor }) {
         <label><span>Project</span><select value={project} onChange={event => setProject(event.target.value)}><option>All</option>{refs.projects.map(item => <option key={item.id} value={item.id}>{displayTitle(item, "Project")}</option>)}</select></label>
       </div>
     </section>
-    <TimelineArchive grouped={byYear} renderItem={item => <ExperienceCard key={item.id} item={item} refs={refs} openEditor={openEditor}/>}/>
+    {tuckedCard("experience", filtered.map(item => item.id))}
+    <TimelineArchive grouped={byYear} renderItem={item => <div key={item.id} className="recordSlot">{inlineCard("experience", item.id) || <ExperienceCard item={item} refs={refs} openEditor={openEditor}/>}</div>}/>
   </DataViewState>;
 }
 
-function Portfolio({ items, refs, state, openEditor }) {
+function Portfolio({ inlineCard, tuckedCard, items, refs, state, openEditor }) {
   const [year, setYear] = useState("All");
   const [category, setCategory] = useState("All");
   const years = availableYears(items.map(portfolioDateOrYear));
@@ -748,23 +766,24 @@ function Portfolio({ items, refs, state, openEditor }) {
   });
   const byYear = groupByValue(filtered, item => portfolioYear(item), "desc");
 
-  return <DataViewState state={state} isEmpty={items.length === 0} emptyTitle="No portfolio items found" emptyBody="Imported portfolio items will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("portfolio", null, { year: new Date().getFullYear() })}>Add Portfolio Item</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title="Portfolio Archive" sub="Achievements, outputs and evidence by year"/>
-        <button className="secondary" onClick={() => openEditor("portfolio", null, { year: new Date().getFullYear() })}>Add Portfolio Item</button>
+        <button className="secondary" onClick={() => openEditor("portfolio", null, { year: new Date().getFullYear() })}>＋ 성과 추가</button>
       </div>
       <div className="filterBar">
         <label><span>Year</span><select value={year} onChange={event => setYear(event.target.value)}><option>All</option>{years.map(item => <option key={item}>{item}</option>)}</select></label>
         <label><span>Category</span><select value={category} onChange={event => setCategory(event.target.value)}>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
       </div>
     </section>
+    {tuckedCard("portfolio", filtered.map(item => item.id))}
     {byYear.map(([yearKey, yearItems]) => <section className="panel section" key={yearKey}>
       <SectionTitle title={String(yearKey)} sub={`${yearItems.length} portfolio items`}/>
       {groupByValue(yearItems, portfolioCategory).map(([categoryKey, categoryItems]) => <div className="portfolioGroup" key={categoryKey}>
         <h4>{categoryKey}</h4>
         <div className="cards">
-          {categoryItems.map(item => <PortfolioCard key={item.id} item={item} refs={refs} openEditor={openEditor}/>)}
+          {categoryItems.map(item => <div key={item.id} className="recordSlot">{inlineCard("portfolio", item.id) || <PortfolioCard item={item} refs={refs} openEditor={openEditor}/>}</div>)}
         </div>
       </div>)}
     </section>)}
@@ -784,7 +803,7 @@ function Calendar({ tasks, state, openEditor }) {
   const [visibleDate, setVisibleDate] = useState(new Date());
   const month = useMemo(() => buildCalendarMonth(visibleDate), [visibleDate]);
 
-  return <DataViewState state={state} isEmpty={tasks.length === 0} emptyTitle="No todos for the calendar" emptyBody="Todos with due dates will appear on the calendar." emptyAction={<button className="secondary" onClick={() => openEditor("todo", null, { due_on: todayIso() })}>Add Todo</button>}>
+  return <DataViewState state={state} isEmpty={tasks.length === 0} emptyTitle="No todos for the calendar" emptyBody="Todos with due dates will appear on the calendar." emptyAction={<button className="secondary" onClick={() => openEditor("todo", null, { due_on: todayIso() })}>＋ 할 일 추가</button>}>
     <section className="panel section">
       <div className="workspaceToolbar">
         <SectionTitle title={`${monthNames[visibleDate.getMonth()]} ${visibleDate.getFullYear()}`} sub="Same Supabase todos as the Planner"/>
@@ -888,7 +907,7 @@ function ProjectCard({ project, data, refs, openEditor }) {
   </article>;
 }
 
-function PaperCard({ paper, data, refs, openEditor }) {
+function PaperCard({ paper, data, refs, openEditor, inlineCard = () => null }) {
   const figures = refs.figuresByPaper.get(paper.id) || [];
   const todos = data.todos.filter(item => item.paper_id === paper.id);
   const notes = data.notes.filter(item => item.paper_id === paper.id);
@@ -915,14 +934,15 @@ function PaperCard({ paper, data, refs, openEditor }) {
         openEditor("figure", null, { paper_id: paper.id });
       }}>Add Figure</button>
     </div>}
+    <div onClick={event => event.stopPropagation()}>{inlineCard("figure", null, paper.id)}</div>
     {figures.length > 0 && <div className="figureList">
-      {figures.map(figure => <button key={figure.id} onClick={event => {
+      {figures.map(figure => <div key={figure.id} onClick={event => event.stopPropagation()}>{inlineCard("figure", figure.id, paper.id) || <button onClick={event => {
         event.stopPropagation();
         openEditor("figure", figure);
       }}>
         <b>{figure.figure_label || "Figure"}</b>
         <span>{figure.title || figure.metadata?.claim || figure.caption || "Untitled figure"}</span>
-      </button>)}
+      </button>}</div>)}
     </div>}
   </article>;
 }
@@ -957,78 +977,89 @@ function PortfolioCard({ item, refs, openEditor }) {
 function RecordEditor({ editor, refs, saveState, setSaveState, onSave, onDelete, onClose }) {
   const initial = useMemo(() => formInitialValues(editor.type, editor.record, editor.defaults), [editor]);
   const [values, setValues] = useState(initial);
-  const title = `${editor.record?.id ? "Edit" : "Add"} ${editor.typeLabel || editor.type}`;
+  const title = editor.record?.id ? (editor.record.title || recordNames[editor.type]) :
+    (editor.type === "paper" && editor.defaults?.paper_kind === "reference" ? "새 참고 문헌" : `새 ${recordNames[editor.type] || "기록"}`);
+  const cardRef = useRef(null);
+  const [pending, setPending] = useState(false);
 
   useEffect(() => setValues(initial), [initial]);
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ block: "nearest" });
+    cardRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
-    setSaveState({ ok: true, message: "Saving..." });
+    if (pending) return;
+    if (editor.type === "note" && !noteText(values).trim()) {
+      setSaveState({ ok: false, message: "연구 노트 항목 중 하나를 적어 주세요." });
+      return;
+    }
+    setPending(true);
+    setSaveState(null);
     try {
       await onSave(editor.type, editor.record, values);
-      setSaveState({ ok: true, message: "Saved." });
+      setSaveState({ ok: true, message: "저장했어요." });
       onClose();
     } catch (error) {
       setSaveState({ ok: false, message: error.message });
+      setPending(false);
     }
   }
 
-  return <div className="modalOverlay" role="dialog" aria-modal="true">
-    <form className="editor panel" onSubmit={submit}>
-      <div className="editorHead">
-        <div><span className="eyebrow">SUPABASE EDITOR</span><h3>{title}</h3></div>
-        <button type="button" className="iconButton" onClick={onClose}>x</button>
+  return <form className="entryCard card" aria-label={title} ref={cardRef} onSubmit={submit}>
+      <div className="entryCardHead">
+        <h3>{title}</h3>
+        <span>{editor.record?.id ? "이 카드에 바로 수정" : "이 카드에 바로 작성"}</span>
       </div>
       {workspaceGuides[editor.type] && <EditorGuide guide={workspaceGuides[editor.type]}/>}
       <EditorFields type={editor.type} values={values} setValues={setValues} refs={refs}/>
-      {saveState && <div className={saveState.ok ? "importMessages success" : "importMessages error"}><p>{saveState.message}</p></div>}
+      {saveState && !saveState.ok && <div className="importMessages error" role="alert"><p>{saveState.message}</p></div>}
       <div className="editorActions">
-        {editor.record?.id && <button type="button" className="danger" onClick={() => onDelete(editor.type, editor.record)}>Delete</button>}
-        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-        <button type="submit" className="primary">Save</button>
+        <button type="button" className="secondary" onClick={onClose} disabled={pending}>취소</button>
+        <button type="submit" className="primary" disabled={pending}>{pending ? "저장 중…" : "저장"}</button>
+        {editor.record?.id && <button type="button" className="danger" onClick={() => onDelete(editor.type, editor.record)} disabled={pending}>삭제</button>}
       </div>
-      {editor.record?.source_key && <p className="mutedText">Source metadata is preserved: {editor.record.source_file || "unknown"} / {editor.record.source_key}</p>}
-    </form>
-  </div>;
+    </form>;
 }
 
 function EditorFields({ type, values, setValues, refs }) {
   const set = (key, value) => setValues(current => ({ ...current, [key]: value }));
   const commonRelations = <>
-    <SelectField label="Related Project" value={values.project_id || ""} onChange={value => set("project_id", value)} options={[["", "None"], ...refs.projects.map(item => [item.id, displayTitle(item, "Project")])]}/>
-    {["todo", "note", "experience", "portfolio", "paper"].includes(type) && <SelectField label="Related Paper" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={[["", "None"], ...refs.papers.map(item => [item.id, displayTitle(item, "Paper")])]}/>}
+    <SelectField label="연결할 과제" value={values.project_id || ""} onChange={value => set("project_id", value)} options={[["", "None"], ...refs.projects.map(item => [item.id, displayTitle(item, "Project")])]}/>
+    {["todo", "note", "experience", "portfolio", "paper"].includes(type) && <SelectField label="연결할 논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={[["", "None"], ...refs.papers.map(item => [item.id, displayTitle(item, "Paper")])]}/>}
   </>;
 
   if (type === "todo") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="Date" type="date" value={values.date} onChange={value => set("date", value)}/>
-    <TextField label="Category" value={values.category} onChange={value => set("category", value)}/>
-    <SelectField label="Priority" value={String(values.priority || 3)} onChange={value => set("priority", value)} options={["1", "2", "3", "4", "5"].map(item => [item, item])}/>
-    <label className="checkField"><input type="checkbox" checked={Boolean(values.completed)} onChange={event => set("completed", event.target.checked)}/> Completed</label>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
+    <TextField label="날짜" type="date" value={values.date} onChange={value => set("date", value)}/>
+    <TextField label="분류" value={values.category} onChange={value => set("category", value)}/>
+    <SelectField label="우선순위" value={String(values.priority || 3)} onChange={value => set("priority", value)} options={["1", "2", "3", "4", "5"].map(item => [item, item])}/>
+    <label className="checkField"><input type="checkbox" checked={Boolean(values.completed)} onChange={event => set("completed", event.target.checked)}/> 완료</label>
     {commonRelations}
-    <TextArea label="Description" value={values.description} onChange={value => set("description", value)}/>
+    <TextArea label="할 일 메모" value={values.description} onChange={value => set("description", value)}/>
   </div>;
 
   if (type === "project") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
-    <SelectField label="Status" value={values.status} onChange={value => set("status", value)} options={[["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"], ["archived", "Archived"], ["planning", "Planning"]]}/>
-    <SelectField label="Area" value={values.area} onChange={value => set("area", value)} options={projectAreas.filter(item => item !== "All").map(item => [item, item])}/>
-    <TextField label="Progress" type="number" value={values.progress} onChange={value => set("progress", value)}/>
-    <TextField label="Start Month" type="month" value={values.start_month} onChange={value => set("start_month", value)}/>
-    <TextField label="End Month" type="month" value={values.end_month} onChange={value => set("end_month", value)}/>
-    <TextField label="Lead Organization" value={values.organization} onChange={value => set("organization", value)}/>
-    <TextField label="Principal Investigator" value={values.principal_investigator} onChange={value => set("principal_investigator", value)}/>
-    <TextField label="My Role" value={values.role} onChange={value => set("role", value)}/>
-    <TextField label="Program / Funding" value={values.program} onChange={value => set("program", value)}/>
-    <TextField label="Next Action" value={values.next_action} onChange={value => set("next_action", value)}/>
-    <TextArea label="Project Overview" value={values.summary} onChange={value => set("summary", value)}/>
-    <TextArea label="Final Objectives" value={values.objectives} onChange={value => set("objectives", value)}/>
-    <TextArea label="Research Content" value={values.project_content} onChange={value => set("project_content", value)}/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
+    <SelectField label="상태" value={values.status} onChange={value => set("status", value)} options={[["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"], ["archived", "Archived"], ["planning", "Planning"]]}/>
+    <SelectField label="분야" value={values.area} onChange={value => set("area", value)} options={projectAreas.filter(item => item !== "All").map(item => [item, item])}/>
+    <TextField label="진행률 (%)" type="number" value={values.progress} onChange={value => set("progress", value)}/>
+    <TextField label="시작 월" type="month" value={values.start_month} onChange={value => set("start_month", value)}/>
+    <TextField label="종료 월" type="month" value={values.end_month} onChange={value => set("end_month", value)}/>
+    <TextField label="주관 기관" value={values.organization} onChange={value => set("organization", value)}/>
+    <TextField label="연구책임자" value={values.principal_investigator} onChange={value => set("principal_investigator", value)}/>
+    <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
+    <TextField label="사업·지원 기관" value={values.program} onChange={value => set("program", value)}/>
+    <TextField label="다음 작업" value={values.next_action} onChange={value => set("next_action", value)}/>
+    <TextArea label="과제 한 줄 소개" value={values.summary} onChange={value => set("summary", value)}/>
+    <TextArea label="최종 목표·산출물" value={values.objectives} onChange={value => set("objectives", value)}/>
+    <TextArea label="연구 내용" value={values.project_content} onChange={value => set("project_content", value)}/>
     <ProjectPlanEditor items={values.yearly_plan} onChange={value => set("yearly_plan", value)}/>
   </div>;
 
   if (type === "paper") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
     <SelectField label="논문 구분" value={values.paper_kind} onChange={value => setValues(current => ({
       ...current, paper_kind: value,
       stage: value === "reference" ? (readingStages.includes(current.stage) ? current.stage : readingStages[0]) : (readingStages.includes(current.stage) ? "Idea" : current.stage)
@@ -1038,9 +1069,9 @@ function EditorFields({ type, values, setValues, refs }) {
       ? <TextField label="DOI" value={values.doi} onChange={value => set("doi", value)}/>
       : <TextField label="다음 마감" type="date" value={values.deadline_on} onChange={value => set("deadline_on", value)}/>}
 
-    <TextField label="Journal" value={values.journal} onChange={value => set("journal", value)}/>
-    <TextField label="Role" value={values.role} onChange={value => set("role", value)}/>
-    <TextField label="Skills" value={values.skills} onChange={value => set("skills", value)}/>
+    <TextField label="저널" value={values.journal} onChange={value => set("journal", value)}/>
+    <TextField label="내 역할" value={values.role} onChange={value => set("role", value)}/>
+    <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
     {commonRelations}
     <TextArea label={values.paper_kind === "reference" ? "핵심 결과 · 비교할 조건 · 인용할 그림" : "연구 질문 · 주요 결과"} value={values.summary} onChange={value => set("summary", value)}/>
     {/* 한 줄 전체 폭: 카드에 그대로 보이는 문장이라 길게 써도 잘리지 않게 */}
@@ -1048,59 +1079,61 @@ function EditorFields({ type, values, setValues, refs }) {
   </div>;
 
   if (type === "figure") return <div className="editorGrid">
-    <SelectField label="Paper" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={refs.papers.map(item => [item.id, displayTitle(item, "Paper")])}/>
-    <TextField label="Label" value={values.figure_label} onChange={value => set("figure_label", value)}/>
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)}/>
-    <TextField label="Status" value={values.status} onChange={value => set("status", value)}/>
-    <TextField label="Claim" value={values.claim} onChange={value => set("claim", value)}/>
-    <TextField label="Data" value={values.data} onChange={value => set("data", value)}/>
-    <TextField label="Next Action" value={values.next} onChange={value => set("next", value)}/>
-    <TextField label="Reference" value={values.reference} onChange={value => set("reference", value)}/>
-    <TextArea label="Caption" value={values.caption} onChange={value => set("caption", value)}/>
+    <SelectField label="논문" value={values.paper_id || ""} onChange={value => set("paper_id", value)} options={refs.papers.map(item => [item.id, displayTitle(item, "Paper")])}/>
+    <TextField label="그림 번호" value={values.figure_label} onChange={value => set("figure_label", value)}/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
+    <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
+    <TextField label="그림이 뒷받침하는 주장" value={values.claim} onChange={value => set("claim", value)}/>
+    <TextField label="데이터·파일 위치" value={values.data} onChange={value => set("data", value)}/>
+    <TextField label="다음 작업" value={values.next} onChange={value => set("next", value)}/>
+    <TextField label="참고 자료" value={values.reference} onChange={value => set("reference", value)}/>
+    <TextArea label="그림 설명" value={values.caption} onChange={value => set("caption", value)}/>
   </div>;
 
   if (type === "memo") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)}/>
-    <TextArea label="Memo" value={values.body} onChange={value => set("body", value)} required/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
+    <TextArea label="메모" value={values.body} onChange={value => set("body", value)} required/>
   </div>;
 
   if (type === "note") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)}/>
-    <SelectField label="Note Type" value={values.note_type} onChange={value => set("note_type", value)} options={noteTypes.filter(item => item !== "All").map(item => [item, item])}/>
-    <TextField label="Tags" value={values.tags} onChange={value => set("tags", value)}/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)}/>
+    <SelectField label="노트 종류" value={values.note_type} onChange={value => set("note_type", value)} options={noteTypes.filter(item => item !== "All").map(item => [item, item])}/>
+    <TextField label="태그" value={values.tags} onChange={value => set("tags", value)}/>
     {commonRelations}
-    <TextArea label="Body" value={values.body} onChange={value => set("body", value)} required/>
+    {noteSections.map(([key, label, hint]) => <TextArea key={key} label={label} placeholder={hint} value={values[key]} onChange={value => set(key, value)}/>)}
+    {values.body && <TextArea label="기존 메모" value={values.body} onChange={value => set("body", value)}/>}
+
   </div>;
 
   if (type === "experience") return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="Date" type="date" value={values.occurred_on} onChange={value => set("occurred_on", value)}/>
-    <TextField label="Category" value={values.category} onChange={value => set("category", value)}/>
-    <TextField label="Skills / Keywords" value={values.skills} onChange={value => set("skills", value)}/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
+    <TextField label="날짜" type="date" value={values.occurred_on} onChange={value => set("occurred_on", value)}/>
+    <TextField label="분류" value={values.category} onChange={value => set("category", value)}/>
+    <TextField label="역량·키워드" value={values.skills} onChange={value => set("skills", value)}/>
     {commonRelations}
-    <TextField label="GitHub URL" value={values.github_url} onChange={value => set("github_url", value)}/>
-    <TextField label="Deployment URL" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
-    <TextArea label="Situation" value={values.situation} onChange={value => set("situation", value)}/>
-    <TextArea label="Task" value={values.task} onChange={value => set("task", value)}/>
-    <TextArea label="Action" value={values.action} onChange={value => set("action", value)}/>
-    <TextArea label="Result" value={values.result} onChange={value => set("result", value)}/>
-    <TextArea label="Lessons Learned" value={values.lessons_learned} onChange={value => set("lessons_learned", value)}/>
-    <TextArea label="AI Usage" value={values.ai_usage} onChange={value => set("ai_usage", value)}/>
-    <TextArea label="Evidence / Attachments Reference" value={values.evidence} onChange={value => set("evidence", value)}/>
-    <TextArea label="Interview Talking Point" value={values.interview_talking_point} onChange={value => set("interview_talking_point", value)}/>
+    <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
+    <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
+    <TextArea label="상황" value={values.situation} onChange={value => set("situation", value)}/>
+    <TextArea label="내 과제·역할" value={values.task} onChange={value => set("task", value)}/>
+    <TextArea label="내가 한 행동" value={values.action} onChange={value => set("action", value)}/>
+    <TextArea label="결과·수치" value={values.result} onChange={value => set("result", value)}/>
+    <TextArea label="배운 점" value={values.lessons_learned} onChange={value => set("lessons_learned", value)}/>
+    <TextArea label="AI 사용 방식" value={values.ai_usage} onChange={value => set("ai_usage", value)}/>
+    <TextArea label="근거·첨부 자료" value={values.evidence} onChange={value => set("evidence", value)}/>
+    <TextArea label="면접에서 말할 한 문장" value={values.interview_talking_point} onChange={value => set("interview_talking_point", value)}/>
   </div>;
 
   return <div className="editorGrid">
-    <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
-    <TextField label="Year" type="number" value={values.year} onChange={value => set("year", value)}/>
-    <SelectField label="Category" value={values.category} onChange={value => set("category", value)} options={portfolioCategories.map(item => [item, item])}/>
-    <TextField label="Status" value={values.status} onChange={value => set("status", value)}/>
-    <TextField label="Skills" value={values.skills} onChange={value => set("skills", value)}/>
-    <TextField label="GitHub URL" value={values.github_url} onChange={value => set("github_url", value)}/>
-    <TextField label="Deployment URL" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
+    <TextField label="제목" value={values.title} onChange={value => set("title", value)} required/>
+    <TextField label="연도" type="number" value={values.year} onChange={value => set("year", value)}/>
+    <SelectField label="분류" value={values.category} onChange={value => set("category", value)} options={portfolioCategories.map(item => [item, item])}/>
+    <TextField label="상태" value={values.status} onChange={value => set("status", value)}/>
+    <TextField label="방법·역량" value={values.skills} onChange={value => set("skills", value)}/>
+    <TextField label="GitHub 주소" value={values.github_url} onChange={value => set("github_url", value)}/>
+    <TextField label="결과물 주소" value={values.deployment_url} onChange={value => set("deployment_url", value)}/>
     {commonRelations}
-    <TextArea label="Summary" value={values.summary} onChange={value => set("summary", value)}/>
-    <TextArea label="Evidence" value={values.evidence} onChange={value => set("evidence", value)}/>
+    <TextArea label="대표 성과·내 기여" value={values.summary} onChange={value => set("summary", value)}/>
+    <TextArea label="공개 가능한 근거" value={values.evidence} onChange={value => set("evidence", value)}/>
   </div>;
 }
 
@@ -1111,23 +1144,23 @@ function ProjectPlanEditor({ items = [], onChange }) {
 
   return <section className="projectPlanEditor wide">
     <div className="projectPlanHead">
-      <div><h4>Yearly Plan</h4><p>연차별 목표, 수행 내용과 산출물을 기록합니다.</p></div>
-      <button type="button" className="secondary" onClick={add}>Add Year</button>
+      <div><h4>연차별 계획</h4><p>연차별 목표, 수행 내용과 산출물을 기록합니다.</p></div>
+      <button type="button" className="secondary" onClick={add}>＋ 연차 추가</button>
     </div>
     {items.length === 0 && <p className="mutedText">연차 계획이 없습니다. Add Year를 눌러 1차년도부터 추가하세요.</p>}
     {items.map((item, index) => <section className="yearPlanEditor" key={item.id || index}>
       <div className="yearPlanTitle">
-        <TextField label="Year Label" value={item.label} onChange={value => update(index, "label", value)}/>
-        <button type="button" className="danger" onClick={() => remove(index)}>Remove</button>
+        <TextField label="연차 이름" value={item.label} onChange={value => update(index, "label", value)}/>
+        <button type="button" className="danger" onClick={() => remove(index)}>삭제</button>
       </div>
       <div className="yearPlanFields">
-        <TextField label="Start Month" type="month" value={item.start_month} onChange={value => update(index, "start_month", value)}/>
-        <TextField label="End Month" type="month" value={item.end_month} onChange={value => update(index, "end_month", value)}/>
-        <SelectField label="Status" value={item.status} onChange={value => update(index, "status", value)} options={[["planning", "Planning"], ["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"]]}/>
-        <TextField label="Progress" type="number" value={item.progress} onChange={value => update(index, "progress", value)}/>
-        <TextArea label="Annual Objective" value={item.objective} onChange={value => update(index, "objective", value)}/>
-        <TextArea label="Work Items" value={item.activities} onChange={value => update(index, "activities", value)}/>
-        <TextArea label="Expected Deliverables" value={item.deliverables} onChange={value => update(index, "deliverables", value)}/>
+        <TextField label="시작 월" type="month" value={item.start_month} onChange={value => update(index, "start_month", value)}/>
+        <TextField label="종료 월" type="month" value={item.end_month} onChange={value => update(index, "end_month", value)}/>
+        <SelectField label="상태" value={item.status} onChange={value => update(index, "status", value)} options={[["planning", "Planning"], ["active", "Active"], ["paused", "On Hold"], ["completed", "Completed"]]}/>
+        <TextField label="진행률 (%)" type="number" value={item.progress} onChange={value => update(index, "progress", value)}/>
+        <TextArea label="연차 목표" value={item.objective} onChange={value => update(index, "objective", value)}/>
+        <TextArea label="수행 내용" value={item.activities} onChange={value => update(index, "activities", value)}/>
+        <TextArea label="예상 산출물" value={item.deliverables} onChange={value => update(index, "deliverables", value)}/>
       </div>
     </section>)}
   </section>;
@@ -1137,8 +1170,8 @@ function TextField({ label, value, onChange, type = "text", required = false }) 
   return <label><span>{label}</span><input type={type} value={value || ""} onChange={event => onChange(event.target.value)} required={required}/></label>;
 }
 
-function TextArea({ label, value, onChange, required = false }) {
-  return <label className="wide"><span>{label}</span><textarea value={value || ""} onChange={event => onChange(event.target.value)} required={required}/></label>;
+function TextArea({ label, value, onChange, required = false, placeholder }) {
+  return <label className="wide"><span>{label}</span><textarea value={value || ""} placeholder={placeholder} onChange={event => onChange(event.target.value)} required={required}/></label>;
 }
 
 function SelectField({ label, value, onChange, options }) {
@@ -1403,10 +1436,10 @@ function buildSavePayload(type, record, values, userId) {
       project_id: emptyToNull(values.project_id),
       paper_id: emptyToNull(values.paper_id),
       title: emptyToNull(values.title),
-      body: values.body || "",
+      body: noteText(values),
       note_type: dbNoteType(values.note_type),
       tags: splitList(values.tags),
-      metadata: mergeMetadata(baseMetadata, { workspace_active: true, display_type: values.note_type })
+      metadata: mergeMetadata(baseMetadata, { workspace_active: true, display_type: values.note_type, note_free_body: values.body || "", note_sections: Object.fromEntries(noteSections.map(([key]) => [key, values[key] || ""])) })
     });
   }
 
@@ -1497,7 +1530,7 @@ function formInitialValues(type, record, defaults = {}) {
   if (type === "paper") return { title: record?.title || "", paper_kind: record ? paperKind(record) : (defaults.paper_kind || ""), next_action: meta.next_action || "", doi: record?.doi || "", stage: record ? paperStage(record) : (defaults.paper_kind === "reference" ? readingStages[0] : "Idea"), deadline_on: record?.deadline_on || "", journal: record?.journal || "", role: meta.role || "", skills: listText(meta.skills), project_id: record?.project_id || "", paper_id: record?.id || "", summary: record?.abstract || meta.summary || "" };
   if (type === "figure") return { paper_id: record?.paper_id || defaults.paper_id || "", figure_label: record?.figure_label || "", title: record?.title || "", status: record?.status || "draft", claim: meta.claim || "", data: stringifyMeta(meta.data), next: meta.next || "", reference: meta.reference || "", caption: record?.caption || "" };
   if (type === "memo") return { title: record?.title || "", body: record?.body || "" };
-  if (type === "note") return { title: record?.title || "", note_type: normalizedNoteType(record || {}), tags: listText(record?.tags), project_id: record?.project_id || "", paper_id: record?.paper_id || "", body: record?.body || "" };
+  if (type === "note") return { title: record?.title || "", note_type: normalizedNoteType(record || {}), tags: listText(record?.tags), project_id: record?.project_id || "", paper_id: record?.paper_id || "", body: meta.note_sections ? (meta.note_free_body || "") : (record?.body || ""), ...Object.fromEntries(noteSections.map(([key]) => [key, meta.note_sections?.[key] || ""])) };
   if (type === "experience") return {
     title: record?.title || "",
     occurred_on: record?.occurred_on || defaults.occurred_on || todayIso(),
