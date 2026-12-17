@@ -8,6 +8,7 @@ import { localDay } from "../lib/mobile-todos";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
 import { groupTodosByDate } from "../lib/todo-order";
+import { workspaceGuides } from "../lib/workspace-guides";
 import { createYearlyPlanItem, dateToMonth, monthToEndDate, monthToStartDate, normalizeYearlyPlan } from "../lib/project-plan";
 
 const tabs = [
@@ -38,6 +39,8 @@ const projectStatusGroups = [
 ];
 const projectAreas = ["All", "Research", "Career", "Development", "Personal"];
 const paperStages = ["Idea", "In Progress", "Writing", "Submitted", "Revision", "Accepted", "Published", "Archived"];
+const readingStages = ["읽을 예정", "읽는 중", "정리 완료"];
+const paperKinds = [["", "미분류"], ["manuscript", "내 원고"], ["reference", "읽을 논문"]];
 const noteTypes = ["All", "meeting", "research", "paper", "idea", "experiment", "feedback", "miscellaneous"];
 const portfolioCategories = ["Research Project", "Publication", "Award", "Presentation / Seminar", "Education / Training", "Certification", "Development Project", "Other"];
 
@@ -484,17 +487,30 @@ function Projects({ data, refs, state, openEditor }) {
 }
 
 function Papers({ data, refs, state, openEditor }) {
-  const papersByStage = groupByStage(data.papers, paperStage, paperStages);
+  const [kind, setKind] = useState("all");
+  const [project, setProject] = useState("");
+  const papers = data.papers.filter(item => (kind === "all" || paperKind(item) === kind) && (!project || item.project_id === project));
+  const papersByStage = groupByStage(papers, item => paperKind(item) ? paperStage(item) : "미분류", [...paperStages, ...readingStages, "미분류"]).filter(([, items]) => items.length);
 
-  return <DataViewState state={state} isEmpty={data.papers.length === 0} emptyTitle="No papers found" emptyBody="Imported papers and their figures will appear here." emptyAction={<button className="secondary" onClick={() => openEditor("paper")}>Add Paper</button>}>
+  return <DataViewState state={state} isEmpty={false}>
     <section className="panel section">
       <div className="workspaceToolbar">
-        <SectionTitle title="Paper Workflow" sub="Ideas, writing, submission and publication"/>
-        <button className="secondary" onClick={() => openEditor("paper")}>Add Paper</button>
+        <SectionTitle title="논문·문헌" sub="내 원고의 진행과 참고 문헌의 읽기 상태를 따로 보기"/>
+        <div className="toolbarActions">
+          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "manuscript" })}>내 원고 추가</button>
+          <button className="secondary" onClick={() => openEditor("paper", null, { paper_kind: "reference" })}>읽을 논문 추가</button>
+        </div>
       </div>
+      <div className="filterBar">
+        <SelectField label="논문 구분" value={kind} onChange={setKind} options={[["all", "전체"], ...paperKinds]}/>
+        <SelectField label="프로젝트" value={project} onChange={setProject} options={[["", "전체"], ...refs.projects.map(item => [item.id, displayTitle(item, "Project")])]}/>
+      </div>
+      {/* 논문이 아예 없을 때와 필터 결과가 없을 때 문구를 구분 */}
+      <InlineEmpty items={papers} message={data.papers.length ? "이 조건에 맞는 논문이 없어." : "아직 기록한 논문이 없어. 위 버튼으로 내 원고나 읽을 논문을 추가해."}/>
     </section>
     {papersByStage.map(([stage, papers]) => <section className="panel section" key={stage}>
-      <SectionTitle title={stage} sub={`${papers.length} papers`}/>
+      {/* 단계 이름만으로는 원고 단계인지 읽기 단계인지 헷갈리므로 구분을 함께 표시 */}
+      <SectionTitle title={stage} sub={`${stage === "미분류" ? "기존 기록" : readingStages.includes(stage) ? "읽을 논문" : "원고 진행"} · ${papers.length}편`}/>
       <div className="cards">
         {papers.map(paper => <PaperCard key={paper.id} paper={paper} data={data} refs={refs} openEditor={openEditor}/>)}
       </div>
@@ -876,18 +892,29 @@ function PaperCard({ paper, data, refs, openEditor }) {
   const figures = refs.figuresByPaper.get(paper.id) || [];
   const todos = data.todos.filter(item => item.paper_id === paper.id);
   const notes = data.notes.filter(item => item.paper_id === paper.id);
+  const kind = paperKind(paper);                 // "manuscript" | "reference" | ""(미분류)
+  const isReference = kind === "reference";
+  const kindLabel = (paperKinds.find(([value]) => value === kind) || [, "미분류"])[1];
 
   return <article className="card clickable" onClick={() => openEditor("paper", paper)}>
-    <div className="cardTop"><div><span className="eyebrow">{paperStage(paper)}</span><h3>{displayTitle(paper, "Untitled paper")}</h3></div><strong>{progressValue(paper.progress)}%</strong></div>
-    <div className="progress"><i style={{ width: `${progressValue(paper.progress)}%` }}/></div>
-    <p>{paper.abstract || paper.metadata?.summary || paper.journal || "No summary recorded."}</p>
-    <div className="metaLine"><span>{refs.projectMap.get(paper.project_id)?.title || "No project"}</span><span>{figures.length} figures</span><span>{todos.length} tasks</span><span>{notes.length} notes</span><span>Deadline {paper.deadline_on || "TBD"}</span></div>
-    <div className="toolbarActions">
+    {/* 구분 태그(내 원고/읽을 논문/미분류) + 단계. 참고 문헌에는 진행률 대신 읽기 단계만 */}
+    <div className="cardTop"><div>
+      <span className="eyebrow"><span className={`kindTag ${kind || "unsorted"}`}>{kindLabel}</span>{paperStage(paper)}</span>
+      <h3>{displayTitle(paper, "Untitled paper")}</h3>
+    </div>{!isReference && <strong>{progressValue(paper.progress)}%</strong>}</div>
+    {!isReference && <div className="progress"><i style={{ width: `${progressValue(paper.progress)}%` }}/></div>}
+    <p className="cardSummary">{paper.abstract || paper.metadata?.summary || paper.journal || "No summary recorded."}</p>
+    {paper.metadata?.next_action && !isReference && <p className="nextAction"><span>다음 작업</span>{paper.metadata.next_action}</p>}
+    <div className="metaLine"><span>{refs.projectMap.get(paper.project_id)?.title || "No project"}</span>{!isReference && <span>{figures.length} figures</span>}<span>{todos.length} tasks</span><span>{notes.length} notes</span>{isReference
+      ? (paper.doi && <a className="doiLink" href={`https://doi.org/${paper.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "")}`} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>DOI {paper.doi}</a>)
+      : <span>Deadline {paper.deadline_on || "TBD"}</span>}</div>
+    {/* Figure는 내 원고용(README 기준) → 읽을 논문 카드에는 버튼을 숨김. 기존 데이터는 그대로 */}
+    {!isReference && <div className="toolbarActions">
       <button className="secondary" onClick={event => {
         event.stopPropagation();
         openEditor("figure", null, { paper_id: paper.id });
       }}>Add Figure</button>
-    </div>
+    </div>}
     {figures.length > 0 && <div className="figureList">
       {figures.map(figure => <button key={figure.id} onClick={event => {
         event.stopPropagation();
@@ -952,6 +979,7 @@ function RecordEditor({ editor, refs, saveState, setSaveState, onSave, onDelete,
         <div><span className="eyebrow">SUPABASE EDITOR</span><h3>{title}</h3></div>
         <button type="button" className="iconButton" onClick={onClose}>x</button>
       </div>
+      {workspaceGuides[editor.type] && <EditorGuide guide={workspaceGuides[editor.type]}/>}
       <EditorFields type={editor.type} values={values} setValues={setValues} refs={refs}/>
       {saveState && <div className={saveState.ok ? "importMessages success" : "importMessages error"}><p>{saveState.message}</p></div>}
       <div className="editorActions">
@@ -1001,13 +1029,22 @@ function EditorFields({ type, values, setValues, refs }) {
 
   if (type === "paper") return <div className="editorGrid">
     <TextField label="Title" value={values.title} onChange={value => set("title", value)} required/>
-    <SelectField label="Current Stage" value={values.stage} onChange={value => set("stage", value)} options={paperStages.map(item => [item, item])}/>
-    <TextField label="Deadline" type="date" value={values.deadline_on} onChange={value => set("deadline_on", value)}/>
+    <SelectField label="논문 구분" value={values.paper_kind} onChange={value => setValues(current => ({
+      ...current, paper_kind: value,
+      stage: value === "reference" ? (readingStages.includes(current.stage) ? current.stage : readingStages[0]) : (readingStages.includes(current.stage) ? "Idea" : current.stage)
+    }))} options={paperKinds}/>
+    <SelectField label="진행 단계" value={values.stage} onChange={value => set("stage", value)} options={(values.paper_kind === "reference" ? readingStages : paperStages).map(item => [item, item])}/>
+    {values.paper_kind === "reference"
+      ? <TextField label="DOI" value={values.doi} onChange={value => set("doi", value)}/>
+      : <TextField label="다음 마감" type="date" value={values.deadline_on} onChange={value => set("deadline_on", value)}/>}
+
     <TextField label="Journal" value={values.journal} onChange={value => set("journal", value)}/>
     <TextField label="Role" value={values.role} onChange={value => set("role", value)}/>
     <TextField label="Skills" value={values.skills} onChange={value => set("skills", value)}/>
     {commonRelations}
-    <TextArea label="Summary" value={values.summary} onChange={value => set("summary", value)}/>
+    <TextArea label={values.paper_kind === "reference" ? "핵심 결과 · 비교할 조건 · 인용할 그림" : "연구 질문 · 주요 결과"} value={values.summary} onChange={value => set("summary", value)}/>
+    {/* 한 줄 전체 폭: 카드에 그대로 보이는 문장이라 길게 써도 잘리지 않게 */}
+    {values.paper_kind !== "reference" && <div className="wide"><TextField label="다음 수정·작업 하나" value={values.next_action} onChange={value => set("next_action", value)}/></div>}
   </div>;
 
   if (type === "figure") return <div className="editorGrid">
@@ -1167,6 +1204,20 @@ function TimelineArchive({ grouped, renderItem }) {
   </div>;
 }
 
+// 편집기 맨 위의 "한 건의 기준" 안내.
+// guide = [한 건의 단위, 무엇을 적을지, "예: …"] — lib/workspace-guides.js 의 배열 그대로 사용.
+// 예시 문장의 "예:" 머리말은 떼어 내고 화면에서는 작은 라벨로 따로 보여 준다(읽기 쉬움).
+function EditorGuide({ guide }) {
+  const [unit, body, example] = guide;
+  const exampleText = (example || "").replace(/^예\s*:\s*/, "");
+  return <aside className="editorGuide" aria-label="작성 기준">
+    <span className="editorGuideLabel">한 건의 기준</span>
+    <b>{unit}</b>
+    <p>{body}</p>
+    {exampleText && <p className="editorGuideExample"><span>예시</span>{exampleText}</p>}
+  </aside>;
+}
+
 function InlineEmpty({ items, message }) {
   if (items.length > 0) return null;
   return <p className="mutedText">{message}</p>;
@@ -1311,8 +1362,9 @@ function buildSavePayload(type, record, values, userId) {
       journal: emptyToNull(values.journal),
       abstract: emptyToNull(values.summary),
       deadline_on: emptyToNull(values.deadline_on),
-      status: dbPaperStatus(values.stage),
-      metadata: mergeMetadata(baseMetadata, { workspace_active: true, workflow_stage: values.stage, role: values.role, skills: splitList(values.skills) })
+      doi: emptyToNull(values.doi),
+      status: values.paper_kind === "reference" ? (["to_read", "reading", "reviewed"][readingStages.indexOf(values.stage)] || "to_read") : (record && paperKind(record) === values.paper_kind && paperStage(record) === values.stage ? record.status : dbPaperStatus(values.stage)),
+      metadata: mergeMetadata(baseMetadata, { workspace_active: true, workflow_stage: values.stage, paper_kind: values.paper_kind, next_action: values.next_action, role: values.role, skills: splitList(values.skills) })
     });
   }
 
@@ -1442,7 +1494,7 @@ function formInitialValues(type, record, defaults = {}) {
     project_content: meta.project_content || "",
     yearly_plan: normalizeYearlyPlan(meta.yearly_plan)
   };
-  if (type === "paper") return { title: record?.title || "", stage: paperStage(record || {}), deadline_on: record?.deadline_on || "", journal: record?.journal || "", role: meta.role || "", skills: listText(meta.skills), project_id: record?.project_id || "", paper_id: record?.id || "", summary: record?.abstract || meta.summary || "" };
+  if (type === "paper") return { title: record?.title || "", paper_kind: record ? paperKind(record) : (defaults.paper_kind || ""), next_action: meta.next_action || "", doi: record?.doi || "", stage: record ? paperStage(record) : (defaults.paper_kind === "reference" ? readingStages[0] : "Idea"), deadline_on: record?.deadline_on || "", journal: record?.journal || "", role: meta.role || "", skills: listText(meta.skills), project_id: record?.project_id || "", paper_id: record?.id || "", summary: record?.abstract || meta.summary || "" };
   if (type === "figure") return { paper_id: record?.paper_id || defaults.paper_id || "", figure_label: record?.figure_label || "", title: record?.title || "", status: record?.status || "draft", claim: meta.claim || "", data: stringifyMeta(meta.data), next: meta.next || "", reference: meta.reference || "", caption: record?.caption || "" };
   if (type === "memo") return { title: record?.title || "", body: record?.body || "" };
   if (type === "note") return { title: record?.title || "", note_type: normalizedNoteType(record || {}), tags: listText(record?.tags), project_id: record?.project_id || "", paper_id: record?.paper_id || "", body: record?.body || "" };
@@ -1654,8 +1706,16 @@ function formatMonthRange(startMonth, endMonth) {
   return "Period not set";
 }
 
+function paperKind(paper) {
+  const value = paper?.metadata?.paper_kind;
+  return value === "manuscript" || value === "reference" ? value : "";
+}
+
 function paperStage(paper) {
   const metaStage = paper?.metadata?.workflow_stage;
+  if (paperKind(paper) === "reference") {
+    return readingStages.includes(metaStage) ? metaStage : ({ to_read: readingStages[0], reading: readingStages[1], reviewed: readingStages[2] }[paper.status] || readingStages[0]);
+  }
   if (paperStages.includes(metaStage)) return metaStage;
   return {
     to_read: "Idea",
