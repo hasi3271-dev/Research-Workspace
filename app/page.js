@@ -8,6 +8,7 @@ import { localDay } from "../lib/mobile-todos";
 import { DEFAULT_SELECTS, TABLES } from "../lib/data-model";
 import { supabase } from "../lib/supabase";
 import { groupTodosByDate } from "../lib/todo-order";
+import { relativeTodoDay, todoDatePatch, canMoveTodo } from "../lib/todo-schedule";
 import { workspaceGuides } from "../lib/workspace-guides";
 import { createYearlyPlanItem, dateToMonth, monthToEndDate, monthToStartDate, normalizeYearlyPlan } from "../lib/project-plan";
 
@@ -252,15 +253,24 @@ export default function Page() {
     return true;
   }, [loadWorkspace, user?.id]);
 
-  const quickUpdate = useCallback(async (type, record, values) => {
-    setSaveState(null);
-    try {
-      await saveRecord(type, record, values);
-      setSaveState({ ok: true, message: "Saved." });
-    } catch (error) {
-      setSaveState({ ok: false, message: error.message });
-    }
-  }, [saveRecord]);
+  // Date moves update only date fields, never the task's notes, links, status or priority.
+  const moveTodos = useCallback(async (ids, date) => {
+    if (!supabase || !user?.id) throw new Error("Sign in required");
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return [];
+    const { data, error } = await supabase.from(TABLES.todos)
+      .update(todoDatePatch(date)).eq("user_id", user.id).in("id", uniqueIds)
+      .neq("status", "done").neq("status", "canceled").is("completed_at", null)
+      .select("id,due_on,todo_date,updated_at");
+    if (error) throw error;
+    const moved = new Map((data || []).map(item => [item.id, item]));
+    setWorkspace(current => ({
+      ...current,
+      todos: current.todos.map(item => moved.has(item.id) ? { ...item, ...moved.get(item.id) } : item)
+    }));
+    setDataState(current => ({ ...current, loadedAt: new Date() }));
+    return [...moved.keys()];
+  }, [user?.id]);
 
   const addMobileTodo = useCallback(async (title, date) => {
     if (!supabase || !user?.id) throw new Error("Sign in required");
@@ -345,10 +355,10 @@ export default function Page() {
 
       {tab === "mobile" && <MobileToday key={user?.id || "guest"} items={workspace.todos} state={viewState} userId={user?.id}
         signInPanel={<ImportExistingData authOnly/>} onOpenPlanner={() => setTab("todos")}
-        onAdd={addMobileTodo} onToggle={toggleMobileTodo}/>}
+        onAdd={addMobileTodo} onToggle={toggleMobileTodo} onMove={moveTodos}/>}
       {tab === "dashboard" && <a className="secondary phoneEntry" href="/?view=mobile">홈 화면 앱용 페이지 열기</a>}
       {tab === "dashboard" && <Dashboard data={activeWorkspace} allCounts={buildCounts(workspace)} counts={counts} refs={activeReferences} state={viewState} openEditor={openEditor}/>}
-      {tab === "todos" && <Todos items={workspace.todos} refs={references} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor} quickUpdate={quickUpdate}/>}
+      {tab === "todos" && <Todos key={user?.id || "guest"} items={workspace.todos} refs={references} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor} onMove={moveTodos} onToggle={toggleMobileTodo} editingTodoId={editor?.type === "todo" ? editor.record?.id : null}/>}
       {tab === "memos" && <Memos items={activeWorkspace.notes} state={viewState} onAutosave={autosaveMemo} onDelete={deleteRecord}/>}
       {tab === "projects" && <Projects data={activeWorkspace} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
       {tab === "papers" && <Papers data={activeWorkspace} refs={activeReferences} state={viewState} inlineCard={inlineCard} tuckedCard={tuckedCard} openEditor={openEditor}/>}
@@ -430,15 +440,34 @@ function Dashboard({ data, allCounts, counts, refs, state, openEditor }) {
   </DataViewState>;
 }
 
-function Todos({ inlineCard, tuckedCard, items, refs, state, openEditor, quickUpdate }) {
-  const today = new Date();
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth());
+function Todos({ inlineCard, tuckedCard, items, refs, state, openEditor, onMove, onToggle, editingTodoId }) {
+  const [currentDay, setCurrentDay] = useState(todayIso);
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth());
   const [statusFilter, setStatusFilter] = useState("open");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState("All");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [moveDate, setMoveDate] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const lock = useRef(false);
 
-  const years = useMemo(() => availableYears(items.map(todoDate)), [items]);
+  useEffect(() => {
+    const refreshDay = () => setCurrentDay(todayIso());
+    refreshDay();
+    window.addEventListener("focus", refreshDay);
+    document.addEventListener("visibilitychange", refreshDay);
+    const timer = window.setInterval(refreshDay, 30_000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshDay);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
+  }, []);
+
+  const years = useMemo(() => availableYears([...items.map(todoDate), String(year), String(new Date().getFullYear() + 1)]), [items, year, currentDay]);
   const categories = useMemo(() => ["All", ...unique(items.map(todoCategory).filter(Boolean))], [items]);
   const filtered = items.filter(item => {
     const date = todoDate(item);
@@ -452,42 +481,117 @@ function Todos({ inlineCard, tuckedCard, items, refs, state, openEditor, quickUp
     if (priorityFilter !== "All" && String(item.priority || 3) !== priorityFilter) return false;
     return true;
   });
-  const byDate = groupTodosByDate(filtered, todoDate, todayIso());
+  const byDate = groupTodosByDate(filtered, todoDate, currentDay);
+  const selectable = item => canMoveTodo(item) && item.id !== editingTodoId;
+  const selectedIds = filtered.filter(item => selectable(item) && selected.includes(item.id)).map(item => item.id);
+  const selectedSet = new Set(selectedIds);
+  const tomorrow = relativeTodoDay(1);
+  const ready = state.signedIn && !state.loading && !state.error;
+  const clearSelection = () => { setSelected([]); setSelecting(false); setMoveDate(null); };
+  function showDate(date) {
+    const [y, m] = date.split("-").map(Number);
+    setYear(y); setMonth(m - 1);
+  }
+  function addToday() {
+    const date = todayIso();
+    clearSelection();
+    showDate(date);
+    setStatusFilter("open");
+    openEditor("todo", null, { due_on: date });
+  }
+  function toggleSelection(ids) {
+    if (busy) return;
+    setSelected(current => {
+      const all = ids.every(id => current.includes(id));
+      return all ? current.filter(id => !ids.includes(id)) : [...new Set([...current, ...ids])];
+    });
+  }
+  async function move(ids, date) {
+    if (!ready || lock.current || !ids.length) return;
+    lock.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const moved = await onMove(ids, date);
+      if (!moved.length) throw new Error("이동 가능한 할 일이 없어요. Refresh 후 확인해 주세요.");
+      setSelected(current => current.filter(id => !moved.includes(id)));
+      if (moved.length === ids.length) {
+        clearSelection();
+        showDate(date);
+        setNotice({ text: `${moved.length}개 할 일을 ${date.replaceAll("-", ".")}로 옮겼어요.` });
+      } else {
+        setNotice({ error: true, text: `${moved.length}개만 옮겼어요. 나머지는 상태를 다시 확인해 주세요.` });
+      }
+    } catch (error) {
+      setNotice({ error: true, text: error.message || "날짜를 변경하지 못했어요. 다시 시도해 주세요." });
+    } finally { lock.current = false; setBusy(false); }
+  }
+  async function toggleDone(item) {
+    if (!ready || lock.current) return;
+    lock.current = true; setBusy(true); setNotice(null);
+    try { await onToggle(item, !isDone(item)); }
+    catch (error) { setNotice({ error: true, text: error.message || "저장하지 못했어요." }); }
+    finally { lock.current = false; setBusy(false); }
+  }
 
   return <DataViewState state={state} isEmpty={false}>
     <section className="panel section plannerShell">
       <div className="workspaceToolbar">
-        <SectionTitle title="Planner" sub="Year, month, day and todos"/>
-        <button className="secondary" onClick={() => openEditor("todo", null, { due_on: monthDate(year, month, 1) })}>＋ 할 일 추가</button>
+        <SectionTitle title="Planner" sub="할 일을 오늘·내일로 바로 옮기거나 여러 개를 선택해 이동하세요."/>
+        <div className="toolbarActions">
+          <button className="secondary" disabled={busy} onClick={() => { clearSelection(); showDate(todayIso()); }}>오늘 보기</button>
+          <button className="secondary" disabled={busy} aria-pressed={selecting} onClick={() => selecting ? clearSelection() : setSelecting(true)}>{selecting ? "선택 취소" : "여러 개 이동"}</button>
+          <button className="secondary" disabled={busy} onClick={addToday}>＋ 할 일 추가</button>
+        </div>
       </div>
       <div className="filterBar">
-        <label><span>Year</span><select value={year} onChange={event => setYear(Number(event.target.value))}>{years.map(item => <option key={item}>{item}</option>)}</select></label>
-        <Segmented options={todoFilters} value={statusFilter} onChange={setStatusFilter}/>
-        <label><span>Category</span><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
-        <label><span>Priority</span><select value={priorityFilter} onChange={event => setPriorityFilter(event.target.value)}>{["All", "1", "2", "3", "4", "5"].map(item => <option key={item}>{item}</option>)}</select></label>
+        <label><span>Year</span><select disabled={busy} value={year} onChange={event => { clearSelection(); setYear(Number(event.target.value)); }}>{years.map(item => <option key={item}>{item}</option>)}</select></label>
+        <Segmented options={todoFilters} value={statusFilter} onChange={value => { if (!busy) { clearSelection(); setStatusFilter(value); } }}/>
+        <label><span>Category</span><select disabled={busy} value={categoryFilter} onChange={event => { clearSelection(); setCategoryFilter(event.target.value); }}>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
+        <label><span>Priority</span><select disabled={busy} value={priorityFilter} onChange={event => { clearSelection(); setPriorityFilter(event.target.value); }}>{["All", "1", "2", "3", "4", "5"].map(item => <option key={item}>{item}</option>)}</select></label>
       </div>
       <div className="monthTabs">
-        {monthNames.map((name, index) => <button key={name} className={month === index ? "active" : ""} onClick={() => setMonth(index)}>{name.slice(0, 3)}</button>)}
+        {monthNames.map((name, index) => <button key={name} disabled={busy} className={month === index ? "active" : ""} onClick={() => { clearSelection(); setMonth(index); }}>{name.slice(0, 3)}</button>)}
       </div>
     </section>
+
+    {notice && <div className={`todoNotice${notice.error ? " error" : ""}`} role={notice.error ? "alert" : "status"}>{notice.text}</div>}
+    {selecting && <div className="panel todoMoveBar" aria-label="선택한 할 일 이동">
+      <strong>{selectedIds.length}개 선택</strong>
+      <div className="todoMoveActions">
+        <button type="button" className="secondary" disabled={!selectedIds.length || busy} onClick={() => move(selectedIds, relativeTodoDay(0))}>오늘로</button>
+        <button type="button" className="primary" disabled={!selectedIds.length || busy} onClick={() => move(selectedIds, relativeTodoDay(1))}>내일로</button>
+        <input aria-label="옮길 날짜" type="date" value={moveDate ?? currentDay} disabled={busy} onChange={event => setMoveDate(event.target.value)}/>
+        <button type="button" className="secondary" disabled={!selectedIds.length || busy || moveDate === ""} onClick={() => move(selectedIds, moveDate ?? todayIso())}>날짜로 이동</button>
+      </div>
+      <small>미완료 할 일의 날짜만 변경됩니다.</small>
+    </div>}
 
     {tuckedCard("todo", filtered.map(item => item.id))}
     <div className="timeline">
       {byDate.length === 0 && <StatePanel title="No todos in this view" body="Change filters or add a todo for this month."/>}
-      {byDate.map(([date, dayItems]) => <section className="panel dayGroup" key={date}>
-        <button className="dayHeader" onClick={() => openEditor("todo", null, { due_on: date })}>
-          <span><b>{formatDay(date)}</b><small>{formatWeekday(date)}</small></span>
-          <strong>{dayItems.filter(item => !isDone(item)).length} open</strong>
-        </button>
-        {dayItems.map(item => <div key={item.id}>{inlineCard("todo", item.id) || <div className={isDone(item) ? "task done clickable" : "task clickable"} onClick={() => openEditor("todo", item)}>
-          <button className="check" onClick={event => {
-            event.stopPropagation();
-            quickUpdate("todo", item, { completed: !isDone(item), title: item.title, date: todoDate(item), priority: item.priority, category: todoCategory(item), project_id: item.project_id || "", paper_id: item.paper_id || "" });
-          }}>{isDone(item) ? "✓" : ""}</button>
-          <b>{displayTitle(item, "Untitled todo")}</b>
-          <small>{todoCategory(item)} | P{item.priority || 3} {refs.projectMap.get(item.project_id)?.title ? `| ${refs.projectMap.get(item.project_id).title}` : ""}</small>
-        </div>}</div>)}
-      </section>)}
+      {byDate.map(([date, dayItems]) => {
+        const dayIds = dayItems.filter(selectable).map(item => item.id);
+        return <section className="panel dayGroup" key={date}>
+          <div className="todoDayHead">
+            <button className="dayHeader" disabled={busy} onClick={() => openEditor("todo", null, { due_on: date })}>
+              <span><b>{formatDay(date)}</b><small>{formatWeekday(date)}</small></span>
+              <strong>{dayItems.filter(item => !isDone(item)).length} open</strong>
+            </button>
+            {selecting && dayIds.length > 0 && <button className="todoDaySelect" disabled={busy} onClick={() => toggleSelection(dayIds)} aria-pressed={dayIds.every(id => selectedSet.has(id))}>{dayIds.every(id => selectedSet.has(id)) ? "선택 해제" : "이 날짜 전체 선택"}</button>}
+          </div>
+          {dayItems.map(item => <div key={item.id}>{inlineCard("todo", item.id) || <div className={`task todoTask clickable${isDone(item) ? " done" : ""}${selectedSet.has(item.id) ? " todoSelected" : ""}`} onClick={() => { if (!busy) selecting ? selectable(item) && toggleSelection([item.id]) : openEditor("todo", item); }}>
+            {selecting ? <input className="todoSelectCheck" type="checkbox" aria-label={`${displayTitle(item, "할 일")} 선택`} checked={selectedSet.has(item.id)} disabled={busy || !selectable(item)} onClick={event => event.stopPropagation()} onChange={() => toggleSelection([item.id])}/>
+            : <button className="check" aria-label={`${displayTitle(item, "할 일")} ${isDone(item) ? "완료 해제" : "완료"}`} disabled={busy} onClick={event => { event.stopPropagation(); toggleDone(item); }}>{isDone(item) ? "✓" : ""}</button>}
+            <b>{displayTitle(item, "Untitled todo")}</b>
+            <small>{todoCategory(item)} | P{item.priority || 3} {refs.projectMap.get(item.project_id)?.title ? `| ${refs.projectMap.get(item.project_id).title}` : ""}</small>
+            {!selecting && canMoveTodo(item) && <div className="todoQuickMoves" onClick={event => event.stopPropagation()}>
+              {date !== currentDay && <button type="button" disabled={busy} onClick={() => move([item.id], relativeTodoDay(0))} aria-label={`${displayTitle(item, "할 일")} 오늘로 이동`}>오늘로</button>}
+              {date !== tomorrow && <button type="button" disabled={busy} onClick={() => move([item.id], relativeTodoDay(1))} aria-label={`${displayTitle(item, "할 일")} 내일로 이동`}>내일로 →</button>}
+            </div>}
+          </div>}</div>)}
+        </section>;
+      })}
     </div>
   </DataViewState>;
 }
@@ -1120,6 +1224,7 @@ function EditorFields({ type, values, setValues, refs, legacyNote }) {
     <TitleInput value={values.title} onChange={value => set("title", value)} placeholder="무엇을 할까요?" required/>
     <Props>
       <TextField label="날짜" type="date" value={values.date} onChange={value => set("date", value)}/>
+      <div className="todoEditorDates"><button type="button" className="secondary" onClick={() => set("date", relativeTodoDay(0))}>오늘</button><button type="button" className="secondary" onClick={() => set("date", relativeTodoDay(1))}>내일</button></div>
       <SelectField label="우선순위" value={String(values.priority || 3)} onChange={value => set("priority", value)} options={["1", "2", "3", "4", "5"].map(item => [item, item === "1" ? "1 · 가장 높음" : item === "5" ? "5 · 낮음" : item])}/>
       <TextField label="분류" value={values.category} onChange={value => set("category", value)} placeholder="예: Research"/>
       <label className="checkField"><span>완료</span><input type="checkbox" checked={Boolean(values.completed)} onChange={event => set("completed", event.target.checked)}/></label>
@@ -1967,10 +2072,6 @@ function availableYears(values) {
     return Number.isNaN(date.getTime()) ? null : date.getFullYear();
   }).filter(Boolean));
   return unique([current, ...years]).sort((a, b) => b - a);
-}
-
-function monthDate(year, month, day) {
-  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function formatDay(date) {

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { localDay, mobileTodos, notionLink } from "../lib/mobile-todos";
+import { relativeTodoDay, canMoveTodo } from "../lib/todo-schedule";
 
 const notionKey = "research-workspace:mobile-notion-link";
 const done = item => item.status === "done" || Boolean(item.completed_at);
 
-export default function MobileToday({ items, state, userId, onAdd, onToggle, signInPanel, onOpenPlanner }) {
+export default function MobileToday({ items, state, userId, onAdd, onToggle, onMove, signInPanel, onOpenPlanner }) {
   const [day, setDay] = useState("");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState("");
@@ -48,7 +49,7 @@ export default function MobileToday({ items, state, userId, onAdd, onToggle, sig
     setNotice(null);
     try {
       await fn();
-      setNotice({ text: kind === "add" ? "할 일을 추가했어요." : "변경을 저장했어요." });
+      setNotice({ text: kind === "add" ? "할 일을 추가했어요." : kind === "move" ? "내일로 옮겼어요." : "변경을 저장했어요." });
     } catch {
       setNotice({ error: true, text: "저장하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요." });
     } finally {
@@ -112,7 +113,10 @@ export default function MobileToday({ items, state, userId, onAdd, onToggle, sig
               <input type="checkbox" checked={done(item)} disabled={Boolean(busy)}
                 onChange={event => { const checked = event.target.checked; submit(item.id, () => onToggle(item, checked)); }} />
               <span>{item.title || "제목 없는 할 일"}</span>
-            </label></li>)}
+            </label>{canMoveTodo(item) && <button type="button" className="phoneTomorrow" disabled={Boolean(busy)} aria-label={`${item.title || "할 일"} 내일로 이동`} onClick={() => submit("move", async () => {
+              const moved = await onMove([item.id], relativeTodoDay(1));
+              if (!moved.length) throw new Error("이동할 수 없어요.");
+            })}>내일로 →</button>}</li>)}
           </ul>
           {/* 4) 추가 입력줄: 목록 아래에 두고 CSS(.phoneAdd)로 화면 하단에 달라붙게 함 */}
           <form className="phoneInputRow phoneAdd" onSubmit={add}>

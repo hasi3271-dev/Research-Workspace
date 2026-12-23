@@ -665,3 +665,37 @@ header p{margin:6px 0 0;color:var(--muted);font-size:13px}
 .noteEdit{flex-shrink:0}
 .timeline .entryCard,.dayGroup .entryCard{width:auto}
 .entryTitle input:focus-visible{box-shadow:0 2px 0 var(--accent)}
+
+/* Planner: a date-only action and explicit selection mode preserve the existing card editor. */
+.todoTask{grid-template-columns:30px minmax(0,1fr) minmax(0,auto) max-content}
+.todoTask small{max-width:180px}
+.todoQuickMoves{display:flex;gap:5px;justify-content:flex-end}
+.todoQuickMoves button,.todoDaySelect,.phoneTomorrow{border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--accent2);padding:5px 8px;font-size:12px;font-weight:650;white-space:nowrap}
+.todoQuickMoves button:hover,.todoDaySelect:hover,.phoneTomorrow:hover{background:var(--accent-soft);border-color:var(--accent-line)}
+.todoQuickMoves button:disabled,.phoneTomorrow:disabled{opacity:.5}
+.todoDayHead{display:flex;align-items:center;background:#fbfaf7;border-bottom:1px solid var(--line)}
+.todoDayHead .dayHeader{border-bottom:0;min-width:0}
+.todoDaySelect{margin:0 12px 0 4px;flex:none}
+.todoTask.todoSelected{background:var(--accent-soft)}
+.todoSelectCheck{width:20px;height:20px;accent-color:var(--accent);margin:0 2px}
+.todoMoveBar{padding:12px 16px;margin-bottom:12px;position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-color:var(--accent-line);background:var(--panel);box-shadow:var(--shadow)}
+.todoMoveBar strong{color:var(--accent2);white-space:nowrap}
+.todoMoveActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.todoMoveActions input{border:1px solid var(--line-strong);background:var(--panel);padding:7px 9px;border-radius:var(--radius-sm);max-width:100%;min-height:36px}
+.todoMoveBar small{color:var(--muted);font-size:11.5px}
+.todoNotice{margin:0 0 12px;border-radius:var(--radius-sm);padding:9px 13px;background:var(--ok-soft);color:var(--ok);font-size:13px}
+.todoNotice.error{background:var(--danger-soft);color:var(--danger)}
+.todoEditorDates{display:flex;gap:6px;justify-content:flex-end;padding:5px 0}
+.todoEditorDates button{font-size:12px;padding:5px 12px;min-height:30px}
+.phoneTasks li{display:flex;align-items:center;gap:4px}
+.phoneTasks li label{flex:1;min-width:0}
+.phoneTomorrow{min-height:44px;flex:none;margin-right:5px}
+@media(max-width:760px){
+  .todoTask{grid-template-columns:30px minmax(0,1fr);gap:6px 9px}
+  .todoTask small{grid-column:2;max-width:none;margin-top:0}
+  .todoQuickMoves{grid-column:2;justify-content:flex-start}
+  .todoQuickMoves button,.todoDaySelect{min-height:36px}
+  .todoMoveBar{padding:9px 10px;top:4px}
+  .todoMoveActions{gap:5px}
+  .todoMoveActions input{font-size:16px;min-width:0}
+}
